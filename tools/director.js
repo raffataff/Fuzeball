@@ -40,7 +40,7 @@
   wrap('iceForm',r=>push({type:'frost',team:r.team}));
   wrap('endMatch',w=>push({type:'end',team:w,score:S.score.slice()}));
   // every sound the game asks for, so the trailer's sound design can sit on the real contacts
-  if(typeof Au!=='undefined')for(const fn of ['kick','wall','post','goal','boom','power','play','warnBeep','whistle','react','drop','goalIn','chargeFire']){
+  if(typeof Au!=='undefined')for(const fn of ['kick','wall','post','goal','boom','power','play','warnBeep','whistle','react','drop','goalIn']){
    const o=Au[fn];if(typeof o!=='function')continue;
    Au[fn]=function(){const a=arguments,e={type:'snd',fn};
     if(typeof a[0]==='number')e.v=+a[0].toFixed(1);else if(typeof a[0]==='string')e.id=a[0];

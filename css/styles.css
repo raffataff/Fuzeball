@@ -70,7 +70,7 @@ body.padNav :is(.btn,.scrTabBtn,.optTabBtn,.optGear,.modeCard,.miniBtn,.teamBtn,
 .scrTitle,.lgTitle,.czTitle{font-family:var(--font-display);font-style:italic;font-weight:400;color:var(--text);
  font-size:clamp(28px,3.6vw,44px);letter-spacing:.06em;line-height:1;
  text-shadow:0 3px 0 #02070c,0 0 18px rgba(7,17,28,.9)}
-img.logo{display:block;max-width:460px;width:clamp(260px,30vw,460px);height:auto;margin:0 0 6px}
+img.logo{display:block;max-width:440px;width:clamp(240px,30vw,440px);height:auto;margin:0 0 6px}
 /* The strap under a screen title: steel caps, flanked by two short gold-free rules. */
 .tagline,.lgSub{display:flex;align-items:center;gap:14px;font-family:var(--font-ui);font-size:15px;letter-spacing:.3em;color:var(--steel);margin:10px 0 18px;text-transform:uppercase;white-space:nowrap}
 .tagline::before,.tagline::after,.lgSub::before,.lgSub::after{content:'';width:34px;height:1px;background:linear-gradient(90deg,transparent,var(--steel))}
@@ -81,7 +81,7 @@ img.logo{display:block;max-width:460px;width:clamp(260px,30vw,460px);height:auto
  background:linear-gradient(90deg,rgba(7,17,28,.95) 0,rgba(7,17,28,.82) 32%,rgba(7,17,28,.25) 62%,rgba(7,17,28,.1) 100%),
   linear-gradient(0deg,rgba(7,17,28,.9) 0,transparent 26%)}
 .homeCol{display:flex;flex-direction:column;align-items:flex-start;--row:66px}
-.homeCol img.logo{margin:0 0 26px -10px}
+.homeCol img.logo{margin:0 0 30px 18px}
 .homeMenu{display:flex;flex-direction:column;gap:8px;margin-left:36px}
 .homeMenu .modeCard{display:flex;flex-direction:column;justify-content:center;width:390px;height:calc(var(--row) - 8px);padding:0 30px 0 38px;
  cursor:pointer;pointer-events:auto;--pc:21px;--pl:linear-gradient(90deg,rgba(18,63,94,.72),rgba(11,42,64,.5));--pr:rgba(188,220,237,.16)}
@@ -109,10 +109,14 @@ body.padNav .homeMenu .modeCard.navFocus .sub{color:rgba(7,17,28,.72)}
 .modeRow .modeCard .big{font-family:var(--font-ui);font-style:italic;font-size:24px;line-height:1;letter-spacing:.06em;text-transform:uppercase}
 .modeRow .modeCard .sub{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--steel);margin-top:5px}
 body.padNav .modeRow .modeCard.navFocus .sub{color:rgba(7,17,28,.72)}
-/* Kick Off roster: two team columns either side of a VS, tinted by the live kit colour (--tc). */
-#menuTeamPanel{flex:2 1 0;min-width:400px;max-width:600px}
-.rosCols{display:flex;gap:14px;align-items:flex-start}
-.rosCol{flex:1 1 0;min-width:0;padding-left:12px;border-left:3px solid var(--edge)}
+/* Kick Off roster: two team columns, tinted by the live kit colour (--tc); the kit panels stay narrow so the columns fit a seat card's rod picker on one line at 1280x800. */
+#menuTeamPanel{flex:1 1 0;min-width:560px;max-width:900px;display:flex;flex-direction:column}
+.rosNote{margin-top:auto;padding-top:14px;font-size:14px;letter-spacing:.02em;color:var(--tx-mute);text-align:center}
+#menuTeamPanel:has(.rosSeats.dense) .rosNote{display:none}
+#menu .kitPanel{flex:0 0 220px;min-width:220px;max-width:220px;padding-left:18px;padding-right:18px}
+#menu .kitPanel>h3{margin-left:-18px}
+.rosCols{display:flex;gap:22px;align-items:flex-start}
+.rosCol{flex:1 1 0;min-width:0;padding-left:11px;border-left:3px solid var(--edge)}
 .rosCol.red{border-left-color:var(--c0)}
 .rosCol.blue{border-left-color:var(--c1)}
 @media(max-width:900px){.rosCols{flex-direction:column}}
@@ -120,26 +124,46 @@ body.padNav .modeRow .modeCard.navFocus .sub{color:rgba(7,17,28,.72)}
 .rosName{font-family:var(--font-display);font-style:italic;font-weight:400;font-size:22px;letter-spacing:.04em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rosTag{font-family:var(--font-ui);font-size:12px;letter-spacing:.16em;color:var(--steel);white-space:nowrap}
 .rosTag.ai{color:var(--tx-mute);opacity:.75}
-/* Four seat cards per side — the panel row can outgrow a short viewport, so the screen scrolls. */
+/* Four seat cards per side: the panel row can outgrow a short viewport, so the screen scrolls. */
 #menu{overflow-y:auto;justify-content:flex-start;padding:24px 16px}
 .rosSeats{display:flex;flex-direction:column;gap:8px;min-height:96px}
-/* A seated player: a dark slip with the team colour down its left edge. */
-.rosSeat{background:linear-gradient(90deg,color-mix(in srgb,var(--tc,var(--steel)) 16%,#0a1c2b),#0a1c2b 60%);border:1px solid rgba(107,170,188,.18);border-left:3px solid var(--tc,var(--steel));padding:8px 10px}
+/* A seated player: a dark slip with the seat colour down its left edge. */
+.rosSeat{background:linear-gradient(90deg,color-mix(in srgb,var(--tc,var(--steel)) 16%,#0a1c2b),#0a1c2b 60%);border:1px solid rgba(107,170,188,.18);border-left:3px solid var(--tc,var(--steel));padding:8px 10px 10px}
 .rosSeatTop{display:flex;align-items:center;gap:8px}
-.rosP{font-family:var(--font-ui);font-size:14px;letter-spacing:.1em;color:var(--tc,#fff)}
-.rosDevs{flex:1 1 auto;font-size:14px;letter-spacing:.06em;color:var(--tx-body);text-transform:uppercase;min-width:0;line-height:1.2}   /* wraps rather than clipping "KEYBOARD + MOUSE" in a narrow team column */
+.rosP{font-family:var(--font-ui);font-size:15px;letter-spacing:.1em;color:var(--tc,#fff)}
+.rosDevs{flex:1 1 auto;font-size:14px;letter-spacing:.06em;color:var(--tx-body);text-transform:uppercase;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rosMini{pointer-events:auto;cursor:pointer;width:24px;height:22px;flex:0 0 auto;font-size:14px;line-height:1;--pc:5px;--pk:var(--steel)}
 .rosMini:hover{--pr:var(--tc,var(--ice));--pk:var(--text)}
-.rosSeat .rodRow{margin-top:8px}
-.rosAdd{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px dashed rgba(107,170,188,.3)}
-.rosAddLab{font-family:var(--font-ui);font-size:12px;letter-spacing:.14em;color:var(--tx-dim)}
-.rosDevBtn{pointer-events:auto;cursor:pointer;font-family:var(--font-ui);font-size:12px;letter-spacing:.1em;padding:6px 12px;text-transform:uppercase;--pc:6px;--pk:var(--tx-body)}
+/* The rod picker, laid out like the rods: AUTO, the two pairs over the four rods they hold. */
+.rosPick{display:grid;grid-template-columns:58px repeat(4,minmax(0,1fr));gap:3px;margin-top:9px}
+.rosPick .rosAuto{grid-row:1/3}
+.rosPick .rosPair:nth-child(2){grid-column:2/4}
+.rosPick .rosPair:nth-child(3){grid-column:4/6}
+.rodOpt{pointer-events:auto;cursor:pointer;font-family:var(--font-ui);font-size:12px;font-weight:400;letter-spacing:.08em;padding:0 4px;text-transform:uppercase;white-space:nowrap;--pc:6px;--pk:var(--tx-mute)}
+.rodOpt:hover{--pk:var(--text)}
+.rosPair{height:22px;font-size:11px;letter-spacing:.12em;--pc:5px}
+.rosRod{height:30px;font-size:13px;--pl:linear-gradient(180deg,#10293d,#0a1c2b)}
+/* The pick wears the seat colour, not gold: team colours beat UI colours. A lit rod is one this player holds; a teammate's carries their colour along its foot. */
+.rodOpt.on{--pr:var(--tc,var(--gold));--pk:#fff}
+.rosRod.mine{--pl:color-mix(in srgb,var(--tc,#123f5e) 42%,#0b2a40);--pk:#fff}
+.rosRod.mate{--pl:linear-gradient(0deg,var(--mc) 0 3px,#0a1c2b 3px);--pk:var(--tx-dim)}
+/* 3+ players on a side: shorter cards so four fit at 1280x800 */
+.rosSeats.dense{gap:5px}
+.rosSeats.dense .rosSeat{padding:4px 8px 6px}
+.rosSeats.dense .rosPick{margin-top:4px;gap:2px}
+.rosSeats.dense .rosPair{height:18px;font-size:11px}
+.rosSeats.dense .rosRod{height:24px;font-size:12px}
+.rosAi{font-family:var(--font-ui);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx-dim);padding:0 2px}
+.rosAdd{display:flex;flex-direction:column;gap:7px;padding:8px 10px 10px;border:1px dashed rgba(107,170,188,.3)}
+.rosAddLab{font-family:var(--font-ui);font-size:12px;letter-spacing:.14em;color:var(--tx-dim);text-transform:uppercase}
+.rosAddDevs{display:flex;flex-wrap:wrap;gap:6px}
+.rosDevBtn{pointer-events:auto;cursor:pointer;font-family:var(--font-ui);font-size:12px;letter-spacing:.1em;padding:6px 11px;text-transform:uppercase;white-space:nowrap;--pc:6px;--pk:var(--tx-body)}
 .rosDevBtn:hover{--pr:var(--tc,var(--ice));--pk:var(--text)}
-/* taking a device off another player — dimmed + dashed so it reads as "borrow", not "free" */
+/* taking a device off another player: dimmed so it reads as "borrow", not "free" */
 .rosDevBtn.take{opacity:.55}
 .rosDevBtn.take:hover{opacity:1}
 .rosBar{display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap;margin:0 0 16px}
-.rosHint{font-size:15px;letter-spacing:.06em;color:var(--tx-mute)}
+.rosHint{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-ui);font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--tx-mute)}
 .rosHint b{font-family:var(--font-ui);font-weight:400;font-size:13px;letter-spacing:.06em;background:#0f2536;border:1px solid rgba(188,220,237,.24);border-bottom:2px solid rgba(188,220,237,.42);border-radius:2px;padding:2px 6px;color:var(--ice)}
 /* Inline SVG glyph sized from CSS, inherits `currentColor` so a mode card can tint its mark. */
 .ico{display:inline-flex;align-items:center;justify-content:center;color:inherit}
@@ -175,12 +199,6 @@ input[type=checkbox]:checked{background:var(--fed);border-color:rgba(188,220,237
 input[type=checkbox]:checked::before{transform:translateX(19px);background:var(--ice)}
 input[type=checkbox]:hover{border-color:var(--ice)}
 input[type=text]{width:110px;text-transform:uppercase}
-.rodRow{display:flex;gap:2px;margin-top:10px;justify-content:center;flex-wrap:wrap}
-.rodOpt{pointer-events:auto;cursor:pointer;font-family:var(--font-ui);font-size:12px;font-weight:400;letter-spacing:.08em;padding:5px 11px;text-transform:uppercase;--pc:6px;--pk:var(--tx-mute)}
-.rodOpt:hover{--pk:var(--text)}
-/* The rod a player holds wears the TEAM colour, not gold: team colours beat UI colours. */
-.rodOpt.on{--pr:var(--tc,var(--gold));--pk:#fff;--pl:color-mix(in srgb,var(--tc,#123f5e) 38%,#0b2a40)}
-/* A role a TEAMMATE has locked — same language as .rosDevBtn.take / .chip.taken. */
 .ctl{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:16px;align-content:center}
 .ctl b{font-family:var(--font-ui);font-size:12px;font-weight:400;background:#0f2536;border:1px solid rgba(188,220,237,.24);border-bottom:2px solid rgba(188,220,237,.42);border-radius:2px;padding:3px 7px;text-align:center;color:var(--ice);white-space:nowrap;letter-spacing:.06em;display:block}
 .ctl span{color:var(--tx-body);font-size:15px;letter-spacing:.02em;text-align:center;display:block}
@@ -474,17 +492,34 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;border-radius:0;borde
 /* LEAGUE LOBBY TABS: sized by id (an id beats the order-based rules above, which still size the Cup); Season: standings | next match + last round | scout */
 #league .lgWrap{min-height:0}
 #lgStandingsPanel{flex:1 1 440px;min-width:400px;max-width:500px;min-height:0}
-#lgTab_season .lgSide{flex:1 1 400px;min-width:360px;max-width:460px;display:flex;flex-direction:column;gap:18px}
+/* bases 420 + 380 + the scout's 340 + gaps = 1176, under the 1202 a 1280 window leaves: one row, then they grow */
+#lgTab_season .lgSide{flex:1 1 380px;min-width:360px;max-width:460px;display:flex;flex-direction:column;gap:18px}
 /* Standings and Last Round share the left column (the table is ~10 rows, results fit under it at 1280x800) */
-#lgTab_season .lgSide.lgLeft{flex:1 1 440px;min-width:400px;max-width:500px}
+#lgTab_season .lgSide.lgLeft{flex:1 1 420px;min-width:390px;max-width:500px}
 #lgTab_season .lgSide>.panel{min-width:0;max-width:none;flex:0 0 auto}   /* the generic .lgSide>.panel basis is 380px, which in a COLUMN is a height */
 #lgFixturePanel .lgPlayBtn{margin:4px 0 2px}
-#lgScout,#cupScout{flex:1 1 300px;min-width:280px;max-width:360px}
+/* short windows (1366x768 laptops): the Standings + Last Round column sets the height; tighter spacing keeps it from scrolling */
+@media (max-height:780px){
+ #league{padding-top:14px;padding-bottom:10px}
+ #league .lgWrap{padding-top:10px;padding-bottom:10px}
+ #lgTab_season .lgSide{gap:12px}
+}
+/* 1280x720: a smaller header too */
+@media (max-height:740px){
+ :is(#league,#championsCup){padding-top:8px;padding-bottom:6px}
+ :is(#league,#championsCup) .lgTitle{font-size:36px}
+ :is(#league,#championsCup) .lgSub{margin:2px 0 10px}
+ :is(#league,#championsCup) .scrTabBtn{padding-top:7px;padding-bottom:7px}
+ :is(#league,#championsCup) .lgWrap{padding-top:8px;padding-bottom:6px}
+}
+/* min-width 330 = two stat columns of label 36 + gap 4 + ten 10px pips, plus the panel's padding */
+#lgScout,#cupScout{flex:1 1 340px;min-width:330px;max-width:380px}
 /* The scout's four positions sit two by two, so the panel is as tall as the standings, not twice it. */
-/* minmax(0,1fr): a plain 1fr floors at the pip row's min-content and cut the DEF/OFF numbers off at 1280x800; the row below is sized to fit 128px */
+/* minmax(0,1fr): a plain 1fr floors at the pip row's min-content and cut the DEF/OFF numbers off at 1280x800 */
 #lgScoutBody,#cupScoutBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
 #lgScoutBody>:not(.lgRole),#cupScoutBody>:not(.lgRole){grid-column:1/-1}
-:is(#lgScoutBody,#cupScoutBody) .lgStat{grid-template-columns:26px 1fr;gap:3px;margin:1px 0}
+/* margin 0 keeps the Season tab under 800px tall */
+:is(#lgScoutBody,#cupScoutBody) .lgStat{grid-template-columns:36px 1fr;gap:4px;margin:0}
 :is(#lgScoutBody,#cupScoutBody) .pips{font-size:10px;letter-spacing:0}
 #lgSquadPanel,#cupSquadPanel{flex:1 1 auto;max-width:1060px;min-height:0}
 :is(#lgSquadPanel #lgSquad,#cupSquadPanel #cupSquad){grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 22px;padding:6px 4px}
@@ -495,13 +530,13 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;border-radius:0;borde
 :is(#lgSquad,#cupSquad) .pips{font-size:13px;letter-spacing:1.5px}
 :is(#lgSquad,#cupSquad) .sPlus{width:28px;height:24px;font-size:15px}
 #lgSettingsPanel,#lgHistPanel,#lgCabinetPanel,#cupSettingsPanel,#cupHistPanel{flex:1 1 320px;min-width:300px;max-width:400px;width:auto;height:auto;min-height:0;margin:0}
-#lgTable{display:grid;grid-template-columns:20px minmax(110px,1fr) 16px repeat(5,30px);gap:4px 6px;font-size:var(--fs-body);font-weight:600;align-items:center;overflow-x:auto;padding-bottom:2px}
+#lgTable{display:grid;grid-template-columns:20px minmax(110px,1fr) 16px repeat(5,minmax(30px,auto));gap:4px 6px;font-size:var(--fs-body);font-weight:600;align-items:center;overflow-x:auto;padding-bottom:2px}
 /* Column heads use the `micro` role. */
 #lgTable .h{font-family:var(--font-ui);font-size:var(--fs-micro);letter-spacing:var(--tr-micro);color:var(--tx-dim);text-align:center}
 #lgTable .h:nth-child(2){text-align:left}
-#lgTable .nm{display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;font-weight:400;color:var(--tx-strong)}
+#lgTable .nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--tx-strong)}
 #lgTable .nm.me{color:var(--gold)}
-#lgTable .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+#lgTable .dot{display:inline-block;vertical-align:middle;margin:-2px 7px 0 0;width:9px;height:9px;border-radius:50%}
 #lgTable .num{font-family:var(--font-ui);font-size:var(--fs-num);text-align:center;color:var(--tx-strong);font-weight:100}
 .lgFixture{display:flex;align-items:center;justify-content:center;gap:12px;font-family:var(--font-ui);font-weight:400;font-size:var(--fs-lead);margin:4px 0 10px;flex-wrap:wrap;text-align:center}
 .lgVs{color:var(--tx-dim);font-size:var(--fs-label);letter-spacing:var(--tr-micro)}
@@ -513,6 +548,19 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;border-radius:0;borde
 .lgMs.op:hover .lgMsName{text-decoration:underline;text-underline-offset:4px}
 .lgMsName{font-family:var(--font-ui);font-size:var(--fs-lead);line-height:1.15;overflow-wrap:anywhere}
 .lgMsMeta{font-family:var(--font-ui);font-size:var(--fs-label);letter-spacing:var(--tr-label);color:var(--tx-mute);text-transform:uppercase}
+/* matchday objectives (js/lgobj.js): lobby under the head-to-head, the tape, the full-time strip */
+.lgObj:empty{display:none}
+.lgObj{margin:0 0 8px;border-top:1px solid var(--edge);padding-top:6px}
+.lgObjHead{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--font-ui);font-size:var(--fs-label);letter-spacing:var(--tr-label);color:var(--tx-mute);text-transform:uppercase;margin-bottom:3px}
+.lgObjHead em{font-style:normal;font-size:var(--fs-micro);color:var(--tx-dim)}
+.lgObjRow{display:flex;justify-content:space-between;gap:10px;font-size:var(--fs-body);color:var(--tx-body);padding:1px 0}
+.lgObjRow b{font-family:var(--font-ui);font-weight:400;font-size:var(--fs-num);color:var(--tx-bright);white-space:nowrap}
+.lgObjRow.off{opacity:.45}
+.lgTapeObj{width:min(520px,80vw);margin:18px auto 0;border-top:0}
+.lgTapeObj .lgObjHead{justify-content:center;font-size:16px}
+.lgTapeObj .lgObjRow{font-size:18px}
+#winRewards .obRes{color:var(--tx-dim)}
+#winRewards .obRes.ok{color:var(--gold)}
 .lgRoundHead{font-family:var(--font-ui);font-size:var(--fs-label);letter-spacing:var(--tr-label);color:var(--tx-mute);text-transform:uppercase;text-align:center;margin-bottom:6px}
 .lgPlayBtn{width:100%;margin-top:6px}
 /* BOTH fixture lists render the same .lgFixSm rows — one wrapper, same look. */
@@ -673,6 +721,8 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;border-radius:0;borde
  #lgSetupStage .czPlate{left:10px;bottom:10px;max-width:calc(100% - 20px)}
  #lgSetupStage .czPlate .nm{font-size:24px}
  #lgSetupStage .czPlate .bl{font-size:13px}
+ @media (max-height:780px){#lgSetup{padding-top:14px;padding-bottom:10px}.lgSetupWrap{margin-bottom:12px}}   /* 1366x768: no scroll */
+ @media (max-height:740px){#lgSetup{padding-top:8px;padding-bottom:6px}#lgSetup .lgTitle{font-size:36px}.lgSetupWrap{margin-bottom:8px}#lgSetup .btnRow{margin-top:6px}}   /* 1280x720 */
  .lgSetupKitSide{display:flex;flex-direction:column;min-width:0;--cs:46px}
  .lgSetupKitSide .czCards{grid-template-columns:repeat(6,var(--cs));gap:5px}
  .lgSetupKitSide .czSwatch{grid-template-columns:repeat(10,1fr);gap:4px}
@@ -737,19 +787,72 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;border-radius:0;borde
  :is(#lgSquadPanel #lgSquad,#cupSquadPanel #cupSquad){grid-template-columns:repeat(2,minmax(0,1fr))}
  #cupBracketPanel .cupRound{min-width:150px}
 }
-/* Options screen */
-/* Options is built like every other menu: centred boxed .panel groups on the standard .screen backdrop */
-#options{justify-content:flex-start;overflow-y:auto;padding:24px 16px 32px}
-#options .optTabs{margin:0 auto 6px}
-#options .optTab{width:100%;max-width:1180px}
-#options .optWrap{justify-content:center;align-items:stretch;padding:16px 0 0;max-width:none}
-#options .panel{flex:1 1 280px;min-width:260px;max-width:360px;min-height:0}
-#options .optKeysPanel{flex:2 1 600px;max-width:740px}
-#options .optKeysPanel .kbList{display:block;columns:2;column-gap:28px}   /* newspaper columns: each reads top to bottom */
-#options .optKeysPanel .kbRow{break-inside:avoid;margin-bottom:3px}
-/* the reference cards read as a list: button, then what it does, left-aligned beside it (two centred columns wrapped every description) */
-#options .ctl{grid-template-columns:auto 1fr;gap:5px 12px}
-#options .ctl span{text-align:left}
+/* Options screen: a fixed frame under the tabs, the tab's groups as boxed columns, the help line under them; no help paragraphs (each row's data-tip goes on the help line) */
+#options{justify-content:flex-start;overflow:hidden;padding:22px 32px 26px}
+#options .lgTitle{margin-bottom:10px}
+#options .optTabs{margin:0 auto 14px}
+.osSheet{display:flex;flex-direction:column;width:100%;max-width:1180px;height:min(612px,calc(100vh - 186px));margin:0 auto;pointer-events:auto}   /* clear of the pad hints (#navHints) in the corner */
+.osBody{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.osBody.hidden{display:none}
+.osThree{grid-template-columns:1fr 1fr 1fr}
+#optTab_controls{grid-template-columns:1.08fr 1fr 1fr}
+#optTab_kbm{grid-template-columns:370px 1fr}
+.osCol{min-width:0;padding:0 18px 10px;border:1px solid rgba(107,170,188,.16);border-top:2px solid var(--fed-hi);
+ background:linear-gradient(180deg,rgba(12,33,50,.95),rgba(7,17,28,.96) 70%);box-shadow:0 14px 30px rgba(0,0,0,.45)}
+.osH{display:flex;align-items:center;gap:12px;padding:16px 12px 6px;font-family:var(--font-ui);font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--tx-mute)}
+.osH::after{content:'';flex:1 1 auto;height:1px;background:linear-gradient(90deg,rgba(107,170,188,.22),transparent)}
+.osCol>.osH:first-child{width:fit-content;margin:-2px 0 6px -18px;padding:9px 34px 8px 20px;color:var(--text);font-size:15px;
+ background:linear-gradient(180deg,var(--fed-hi),var(--fed));clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+.osCol>.osH:first-child::after{display:none}
+/* a setting: label left, its control in a fixed slot on the right so a column lines up; the row under the mouse takes an ice edge, under the pad a gold one */
+#options .row{position:relative;height:44px;padding:0 12px;gap:16px;border-bottom:1px solid rgba(107,170,188,.07);font-size:16px;font-weight:600}
+#options .row label{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx-strong);cursor:inherit}
+#options .row label[for]{cursor:pointer}
+#options .row .vsel{flex:0 0 214px;width:214px;min-width:0;height:34px}
+#options .row .vsel select{font-size:15px}
+#options .row::before{content:'';position:absolute;left:0;top:7px;bottom:7px;width:3px;background:transparent;transition:background .12s}
+#options .row:hover{background:linear-gradient(90deg,rgba(27,90,130,.34),rgba(27,90,130,.06))}
+#options .row:hover::before{background:var(--ice)}
+body.padNav #options .row:has(.navFocus){background:linear-gradient(90deg,rgba(240,178,74,.13),rgba(240,178,74,.02))}
+body.padNav #options .row:has(.navFocus)::before{background:var(--gold)}
+#options .row:has(:disabled){opacity:.45}
+.osCtl{flex:0 0 214px;display:flex;align-items:center;gap:12px}
+.osCtl input[type=range]{flex:1 1 auto;min-width:0}
+#options .osCtl .czVal{flex:0 0 46px;font-size:14px;color:var(--tx-body)}
+.osThree .row .vsel,.osThree .osCtl{flex-basis:160px;width:160px}
+#options .osThree .row{font-size:15.5px}
+.osVal{flex:0 0 214px;text-align:right;font-family:var(--font-ui);font-size:15px;letter-spacing:.08em;color:var(--tx-body)}
+#options .osRead label{color:var(--tx-body)}
+/* controller tester: the stick wells over the reference card; a pressed button lights its action (optionsTick) */
+.osTest .optPadStatus{margin:4px 12px 10px;padding:4px 8px}
+.osTest .optSticks{gap:26px;margin-bottom:10px}
+.osTest .optWell{width:64px;height:64px}
+.osRefs{display:flex;flex-direction:column;padding:0 4px}
+.osRef{display:flex;align-items:center;gap:10px;height:25px;padding:0 8px;border-left:2px solid transparent;transition:background .06s,border-color .06s}
+#options .osRef .ctlPad{flex:0 0 78px;justify-content:flex-end}
+.osRef span{font-size:14.5px;color:var(--tx-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osRef.on{background:rgba(240,178,74,.12);border-left-color:var(--gold)}
+.osRef.on span{color:#fff}
+#optTab_controls .optSwerve{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:0 4px}
+#optTab_controls .optSwerve.hidden{display:none}
+#optTab_controls .optSwerveSvg{width:150px;height:110px;margin:0;flex:none}
+.optSwerveSide{flex:1 1 auto}
+#optTab_controls .optSwerveStats{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:0 0 8px}
+#optTab_controls .optSwerveLbls{max-width:none}
+/* key bindings: two newspaper columns, each read top to bottom */
+.osKeys .kbList{display:block;columns:2;column-gap:26px;padding:0 4px}
+.osKeys .kbRow{break-inside:avoid;grid-template-columns:128px 1fr;height:32px;padding:0 8px;margin:0;border-bottom:1px solid rgba(107,170,188,.07)}
+.osKeys .kbRow:hover{background:linear-gradient(90deg,rgba(27,90,130,.34),rgba(27,90,130,.06))}
+.osKeys .kbLab{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osKeys .kbKeys{flex-wrap:nowrap}
+.osFoot{padding:18px 12px 0}
+/* the help line: the name and one sentence for the row under the mouse or the pad; a rebind message takes it over */
+.osHelp{flex:none;display:flex;align-items:center;gap:16px;height:58px;margin-top:14px;padding:0 34px;border:1px solid rgba(107,170,188,.16);background:rgba(4,11,18,.8);overflow:hidden}
+.osHelp b{flex:none;font-family:var(--font-ui);font-weight:400;font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--ice)}
+.osHelp b:empty{display:none}
+.osHelp>span{font-size:15px;color:var(--tx-body);line-height:1.3}
+#options .osHelp .kbMsg{margin:0;min-height:0;font-size:15px}
+.osHelp:has(.kbMsg:not(:empty))>:not(.kbMsg){display:none}
 /* Corner buttons are badges: two corners cut on the same diagonal as the plates. */
 .optGear{position:absolute;top:20px;right:24px;z-index:5;width:46px;height:46px;font-size:22px;line-height:1;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;--pk:var(--ice)}
 .optGear::before,.optGear::after{clip-path:polygon(11px 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%,0 11px)}
@@ -770,13 +873,7 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;border-radius:0;borde
  clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
 body.padNav .scrTabBtn.navFocus .tabCue b{background:var(--ink);color:var(--gold)}
 .optTab.hidden{display:none}
-.optSubH{font-family:var(--font-ui);font-weight:400;font-size:13px;letter-spacing:.18em;color:var(--tx-mute);text-transform:uppercase;margin:0 0 8px}
-.optWrap{display:flex;gap:16px;justify-content:center;align-items:stretch;max-width:1820px;width:100%;padding:16px;margin:0 auto;flex-wrap:wrap}
-.optPanel{flex:1 1 0;min-width:272px;max-width:350px;min-height:auto}
-.optDiv{height:1px;background:var(--edge);margin:13px 0}
-.optHint{font-size:14px;color:var(--tx-mute);line-height:1.44;margin-top:12px;letter-spacing:.02em}
 /* key bindings (js/options.js kbRender): keys use the reference card's .ctl b keycap; the + waiting for a press takes the selection gold */
-.optKeysPanel{max-width:380px}
 .kbList{display:flex;flex-direction:column;gap:3px}
 .kbRow{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:6px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.04)}
 .kbLab{font-size:14.5px;color:var(--tx-strong);letter-spacing:.02em}
@@ -816,9 +913,6 @@ body.padNav .scrTabBtn.navFocus .tabCue b{background:var(--ink);color:var(--gold
 .optSwerveLbls{display:flex;justify-content:space-between;max-width:190px;margin:2px auto 0;font-family:var(--font-ui);font-size:11.5px;letter-spacing:.08em;color:var(--tx-dim);text-transform:uppercase}
 .optSwerveLbls .on{color:var(--gold)}
 .optSwerveName{color:var(--tx-body)}
-.optBtns{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
-.optBtn{font-family:var(--font-ui);font-size:11.5px;font-weight:400;letter-spacing:.04em;padding:4px 7px;border-radius:2px;background:#0a1c2b;border:1px solid var(--edge);color:var(--tx-mute);transition:color .08s,border-color .08s,background .08s,box-shadow .08s}
- .optBtn.on{color:#fff;border-color:var(--gold);background:#2a2410}
 /* ===== End-of-Season screen (league) ===== */
 /* ----- silverware ----- .troFig is ONE figure: inline mark with the render laid on top of it. */
 .troFig{position:relative;display:inline-block;flex:none;vertical-align:middle;color:var(--tc,var(--gold))}
@@ -913,12 +1007,11 @@ body.padNav .scrTabBtn.navFocus .tabCue b{background:var(--ink);color:var(--gold
 #cupBracketPanel .cupRound{min-width:164px}
 #cupBracketPanel .cupResult{font-size:clamp(15px,2vw,20px);padding:10px 18px}
 /* Cup tab: Bracket | Next Tie | Opponent, one row at 1280x800 (the League Season tab's shape). */
-/* Bases sum to 1146 incl. gaps, under the 1202 a 1280 window leaves, so the three share a row and then grow. */
+/* Bases sum to 1196 incl. gaps, under the 1202 a 1280 window leaves, so the three share a row and then grow. */
 #cupTab_cup .lgSide{flex:1 1 340px;min-width:320px;max-width:440px;display:flex;flex-direction:column;gap:18px}
 #cupTab_cup .lgSide>.panel{min-width:0;max-width:none;flex:0 0 auto;min-height:0}   /* .lgSide>.panel's 380px basis is a HEIGHT in a column */
 #cupFixturePanel .lgPlayBtn{margin:4px 0 2px}
-#cupTab_cup #cupScout{flex-basis:290px}
-:is(#lgControlRow,#cupControlRow) label{white-space:nowrap}
+:is(#lgControlRow,#cupControlRow) label{white-space:nowrap;flex:none}   /* the selector gives way, not the label */
 /* #cupHist rows defined WITH #lgHist rows in the league block — same table, one definition. */
 .cupRoundHead{font-family:var(--font-ui);font-weight:400;font-size:var(--fs-num);letter-spacing:var(--tr-label);text-align:center;color:var(--gold);margin-bottom:4px}
 .cupTie{display:flex;flex-direction:column;gap:4px;background:linear-gradient(180deg,var(--glass),rgba(7,17,28,.96));border:1px solid var(--edge);border-radius:2px;padding:8px;box-shadow:inset 0 2px 8px rgba(0,0,0,.5)}
@@ -947,7 +1040,7 @@ body.padNav .scrTabBtn.navFocus .tabCue b{background:var(--ink);color:var(--gold
 #introStage{position:absolute;inset:0;will-change:transform}
 #introFx{position:absolute;inset:0;display:block}
 #intro.out #introFx{opacity:0;transition:opacity .55s}
-#introLogoWrap{position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);width:clamp(320px,52vw,640px);transition:transform .72s cubic-bezier(.22,.9,.24,1);will-change:transform}
+#introLogoWrap{position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);width:clamp(265px,43vw,530px);transition:transform .72s cubic-bezier(.22,.9,.24,1);will-change:transform}
 #introLogo{position:relative;display:block;width:100%;height:auto;opacity:0}
 .introGhost{position:absolute;top:0;left:0;width:100%;height:auto;opacity:0;mix-blend-mode:screen;pointer-events:none}
 #introLogoWrap.slam #introLogo{animation:inSlam .55s cubic-bezier(.16,1.1,.3,1) both}

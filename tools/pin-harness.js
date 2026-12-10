@@ -24,8 +24,8 @@ function boot(PHYS,SHOTS,RODS){
  const real=[slice(PHYS,'function pinUpdate(){','function hitFresh('),
   slice(RODS,'function styleCfg(','// the swing in play'),
   'function kickArm(r,name,k){name=name||\'pass\';'+slice(RODS,' const SW=styleCfg(name);',' r.raise=false;r.raiseKeep=false;r.kickHold=false;')+'}',
-  slice(SHOTS,'function shotArm(r,SW,k){','// what a charge is worth against'),
-  slice(SHOTS,'function shotPinInput(r,I,dt){','// --- what the charge is worth ---')].join(NL);
+  slice(SHOTS,'function shotArm(r,SW){','// called by collideRod'),
+  slice(SHOTS,'function shotPinInput(r,I,dt){','// --- arming ---')].join(NL);
  const ctx={console,Math,JSON,Object,Array,Set,Map,isNaN,isFinite,localStorage:{getItem:()=>null,setItem:()=>{}}};
  ctx.globalThis=ctx;
  vm.runInNewContext([rd('js/core.js'),rd('js/config.js'),stubs,real,
@@ -39,7 +39,7 @@ function boot(PHYS,SHOTS,RODS){
 /* ---- a tiny table ---- */
 function rod(X,team){
  const r={x:team?-22.5:22.5,kickDir:team?-1:1,team:team||0,angle:0,vz:0,offset:0,baseZ:[-18.5,0,18.5],
-  removedUntil:[0,0,0],kickT:-1,chg:-1,pinOn:false,pinPose:false,pinA:null,pinB:null,shotOn:false,shotPow:1,shotCtl:1};
+  removedUntil:[0,0,0],kickT:-1,pinOn:false,pinPose:false,pinA:null,pinB:null,shotOn:false,shotPow:1,shotCtl:1};
  X.rods.length=0;X.rods.push(r);return r;
 }
 function ball(X,r,rel,dz,vx,vz){
@@ -71,7 +71,7 @@ function suite(X,quiet){
  P.latch=true;X.shotPinInput(r,IN(1,true));X.shotPinInput(r,IN(1,false));ok(r.pinPose,'latch on: raise can come up again');P.latch=false;
  X.shotPinInput(r,IN(0,false));ok(!r.pinOn&&!r.pinPose,'letting finesse go ends the pin and the pose');
  X.shotPinInput(r,IN(X.H.from*0.5,true));ok(!r.pinOn,'finesse under the hold threshold does not count');
- r.chg=0.4;X.shotPinInput(r,IN(1,true));ok(!r.pinOn&&!r.pinPose,'a live wind-up cancels the pin');r.chg=-1;
+ r.kickT=0.1;X.shotPinInput(r,IN(1,true));ok(!r.pinOn,'a swing in flight is no pin');r.kickT=-1;
  // The KEY being down is what counts, not its grip: finesse + raise pressed together land the raise
  // before the keyboard grip has eased past hold.from, and that chord has to pose the pin.
  r=rod(X);X.shotPinInput(r,IN(0,true,true));ok(r.pinOn&&r.pinPose,'finesse DOWN poses with raise even before its grip has eased in');
@@ -207,13 +207,13 @@ const muts=[
  ['physics','b.v.set(0,0,intoRail?0:vz);','b.v.set(0,0,0);','a released ball forgets the slide'],
  ['physics','const vz=(H&&isUserRod(r)?','const vz=(false?','a player\'s release keeps only the last step\'s slide'],
  ['physics','v.set((tx-p.x)/h,0,(cz-p.z)/h);','v.set(0,0,0);','a carried ball reports no velocity'],
- ['shots','r.pinOn=fin&&r.chg<0&&r.kickT<0;','r.pinOn=fin&&r.kickT<0;','a wind-up and a pin at once'],
+ ['shots',' r.pinOn=fin&&r.kickT<0;',' r.pinOn=fin;','a swing and a pin at once'],
  ['shots',' const fin=(I.fin!=null)?I.fin:I.lt>SHOTC.hold.from;',' const fin=I.lt>SHOTC.hold.from;','the pin waits for the finesse grip to ease in'],
  ['shots',' if(!r.pinOn){if(r.pinFwd)r.fwdOut=true;r.pinPose=false;r.pinFwd=false;r.fwdStk=0;}',' if(!r.pinOn){r.pinFwd=false;}','the pose outlives the finesse'],
  ['shots',' else if(I.rz){r.pinPose=true;if(rzUp&&!r.pinB){r.pinFwd=false;r.fwdStk=0;}}',' else r.pinPose=!!I.rz;','the pose drops the moment raise comes up'],
  ['shots',' kickRod(r,\'pinShot\');',' kickRod(r);','the pin shot is the pass'],
  ['shots',' kickRod(r,\'pinShot\');',' kickRod(r,\'shoot\');','the pin shot is the loose-ball shot'],
- ['rods',' if(SW.pow!=null)shotArm(r,SW,k??-1);',' if(name!==\'pinShot\')shotArm(r,SW,k??-1);','the pin shot is unarmed']
+ ['rods',' if(SW.pow!=null)shotArm(r,SW);',' if(name!==\'pinShot\')shotArm(r,SW);','the pin shot is unarmed']
 ];
 let caught=0;
 for(const [file,find,repl,name] of muts){

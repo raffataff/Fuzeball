@@ -30,7 +30,7 @@ function build(srcShots,srcBinds){
   hitAngle(rel){return Math.abs(rel)>9?null:(rel<0?-0.4:0.3);},   // ai.js: the angle that squares the foot's face onto a ball (shotSquare)
   stGrip(){return 0.08;},
   rods:[],
-  Au:{chargeFeed(){rec.fed++;},chargeMark(){},chargeFire(k,s){rec.fire.push(k);},ui(){},beep(){}},
+  Au:{ui(){},beep(){}},
   keys:{},
   S:{balls:[{m:{position:{x:40,y:1.9,z:0}},v:{x:0,y:0,z:0},scored:false}],time:0,seats:[],phase:'play',freeRoam:false,photo:null},
   seatRod(s){return s.rods[s.ctrl]||null;},
@@ -56,7 +56,7 @@ function build(srcShots,srcBinds){
   vm.runInContext(R.slice(a,R.indexOf('\n}',a)+2)+'\n'+R.slice(c,d),ctx,{filename:'rods.js'});}
  vm.runInContext(srcBinds,ctx,{filename:'binds.js'});
  vm.runInContext('globalThis.__c={CONFIG,SHOT,KICK,SWINGS,cfg,rngSeed,shotsOn,shotReset,shotInNew,shotPadRead,'+
-  'shotSeatsUpdate,shotKickEdge,shotKbmAxis,shotCharge,shotPadAxis,shotFwdAngle,shotFwdHold,shotFwdLead,shotPinSeat,shotSnakeSeat,AIC,bindList,bindDev,bindIs,bindActs,bindHeld,bindLabel,'+
+  'shotSeatsUpdate,shotKickEdge,shotKbmAxis,shotPadAxis,shotFwdAngle,shotFwdHold,shotFwdLead,shotPinSeat,shotSnakeSeat,AIC,bindList,bindDev,bindIs,bindActs,bindHeld,bindLabel,'+
   'bindCap,bindHint,bindAdd,bindRemove,bindReset,bindSet,bindReserved};',ctx,{filename:'export.js'});
  ctx.__c.rngSeed(777);
  return ctx;
@@ -65,8 +65,6 @@ function rod(over){
  const r={idx:0,x:22.5,team:0,role:'ATT',kickDir:1,angle:0,offset:0,maxOff:12,baseZ:[0],men:[{}],
   removedUntil:[],kickT:-1,kickStyle:null,passTo:null,kickHold:false,vz:0,pinOn:false,pinPose:false,pinFwd:false,pinA:null,pinB:null,fwdOut:false,
   raise:false,padAngleOn:false,padAngleTarget:0,
-  chg:-1,chgRel:0,chgA:null,chgSrc:null,chgHeld:0,chgSweet:false,trem:0,
-  chgBlock:0,chgEndT:null,chgEndBand:-1,chgEndK:0,
   shotOn:false,shotPow:1,shotCtl:1,shotTrack:1,shotExert:1,
   hold:{on:false,holdRest:0,holdGrip:0,carryMult:1}};
  return Object.assign(r,over||{});
@@ -81,7 +79,7 @@ const HUDCAP=/\[[^\]]+\]/g;   // hud.js hudTok's keycap token
 
 function run(srcShots,srcBinds){
  pass=0;fail=0;fails.length=0;
- const ctx=build(srcShots,srcBinds),C=ctx.__c,B=C.CONFIG.binds,CH=C.SHOT.charge,CS=C.SWINGS.shoot.charge,rec=ctx.__rec,S=ctx.S,keys=ctx.keys;
+ const ctx=build(srcShots,srcBinds),C=ctx.__c,B=C.CONFIG.binds,rec=ctx.__rec,S=ctx.S,keys=ctx.keys;
  const reset=()=>{for(const k in keys)delete keys[k];rec.kicks.length=0;rec.fire.length=0;rec.rel.length=0;C.cfg.keyBinds={};S.seats.length=0;S.phase='play';S.time=0;};
  const solo=(r)=>{const s={team:0,devs:['kbd','mouse','pad*'],rods:[r],ctrl:0,shotRod:null,shotPad:null,kbmFin:0};S.seats.push(s);return s;};
  const frames=(n,fn)=>{for(let i=0;i<n;i++){S.time+=1/60;if(fn)fn(i);C.shotSeatsUpdate(1/60);}};
@@ -148,99 +146,33 @@ function run(srcShots,srcBinds){
  }
  reset();
 
- // ===== 4. THE WIND-UP: POWER + A PULL-BACK, FIRED ONLY BY A KICK (charge.needRaise) =====
- // power alone isn't a charge and letting go isn't a shot (a one-key release charge was a keyboard advantage over a pad); every device obeys the same rule
- ok(CH.needRaise===true,'needRaise ships ON');
+ // ===== 4. NO WIND-UP: power is only what a kick press reads =====
  const PW='ShiftRight',RS='ShiftLeft';
- const tBand=(CS.sweetFrom+CS.sweetTo)/2/CH.rate;
  {
   const r=rod(),s=solo(r);
   keys[PW]=true;frames(30);
-  ok(r.chg===-1&&r.chgSrc===null&&!r.shotOn,'POWER alone winds nothing up');
+  ok(!r.shotOn&&rec.kicks.length===0,'POWER alone arms and fires nothing');
   keys[PW]=false;frames(2);
-  ok(rec.kicks.length===0,'…and letting it go fires nothing');
-  keys[RS]=true;frames(30);
-  ok(r.chg===-1&&r.chgSrc===null,'RAISE alone winds nothing up either');
+  ok(rec.kicks.length===0,'...and letting it go fires nothing');
+  keys[PW]=true;keys[RS]=true;frames(90);
+  ok(!r.shotOn&&rec.kicks.length===0,'POWER + RAISE held winds nothing up: no charged shot');
+  keys[RS]=false;frames(1);keys[PW]=false;frames(1);
+  ok(rec.kicks.length===0,'...and letting go fires nothing');
  }
  reset();
  {
   const r=rod(),s=solo(r);
-  keys[PW]=true;keys[RS]=true;
-  frames(Math.round(tBand*60));
-  ok(r.chgSrc==='key','POWER + RAISE winds up (src "key")');
-  ok(r.chg>CS.sweetFrom&&r.chg<CS.sweetTo,'…at the pad\'s rate: mid-band after the same hold (chg '+r.chg.toFixed(3)+')');
-  ok(r.chgA!=null&&r.chgA<0,'…and authors the pull-back angle');
-  ok(r.shotOn&&r.shotPow>1,'…armed while held');
-  ok(rec.kicks.length===0,'nothing fires while it is held');
+  keys[PW]=true;keys[RS]=true;frames(40);
   C.shotKickEdge(r,C.shotKbmAxis(s));
-  ok(rec.kicks.length===1&&rec.kicks[0].on&&rec.kicks[0].style==='shoot','KICK fires the charged shot');
-  ok(rec.fire.length===1,'…with the discharge sound');
-  ok(r.chgEndT!=null&&r.chgEndBand===1,'…and a CLEAN verdict on the marker');
-  frames(3);
-  ok(rec.kicks.length===1,'…and letting the keys go afterwards fires nothing more');
- }
- reset();
- {
-  // letting go WITHOUT a kick cancels — and must disarm at once: the rod eases forward out of its
-  // pull-back, and that drop must not carry a charge into the ball.
-  const r=rod(),s=solo(r);
-  keys[PW]=true;keys[RS]=true;frames(Math.round(tBand*60));
-  keys[RS]=false;frames(1);
-  ok(rec.kicks.length===0,'dropping RAISE mid-wind-up fires nothing');
-  ok(r.chg===-1&&!r.shotOn,'…and disarms the rod on the spot');
-  // …but a kick a beat later (keys lift a frame apart) still gets it
-  C.shotKickEdge(r,C.shotKbmAxis(s));
-  ok(rec.kicks.length===1&&rec.kicks[0].on,'a kick inside the grace still fires the wind-up');
-  ok(r.chgEndBand===1,'…with its verdict');
- }
- reset();
- {
-  const r=rod(),s=solo(r);
-  keys[PW]=true;keys[RS]=true;frames(Math.round(tBand*60));
-  keys[PW]=false;keys[RS]=false;frames(Math.ceil(CH.grace*60)+2);
-  C.shotKickEdge(r,0);
-  ok(rec.kicks.length===1&&rec.kicks[0].style==='pass'&&rec.kicks[0].pow===C.SWINGS.pass.pow,'past the grace, a kick is the pass');
- }
- reset();
- /* THE MERGE: an idle pad beside the keyboard must not release — or here, cancel — its wind-up. */
- {
-  const r=rod(),s=solo(r);s.shotPad=C.shotInNew();
-  keys[PW]=true;keys[RS]=true;
-  frames(20,()=>C.shotPadRead(s.shotPad,pad(0,0),false,0));
-  ok(r.chgSrc==='key'&&r.chg>0.4,'an IDLE pad does not cancel a keyboard wind-up (chg '+r.chg.toFixed(3)+')');
-  frames(5,()=>C.shotPadRead(s.shotPad,pad(0,1,[2]),false,0));
-  ok(rec.kicks.length===0&&r.chgSrc==='key','RT + X going down mid-wind-up does not steal it');
-  C.shotKickEdge(r,C.shotKbmAxis(s));
-  ok(rec.kicks.length===1&&rec.kicks[0].on,'…and kick still fires it');
- }
- reset();
- /* THE PAD OBEYS THE SAME RULE: RT is only the power. */
- {
-  const r=rod(),s=solo(r);s.shotPad=C.shotInNew();
-  frames(30,()=>C.shotPadRead(s.shotPad,pad(0,1),false,0));
-  ok(r.chg===-1&&r.chgSrc===null,'RT alone winds nothing up');
-  frames(20,()=>C.shotPadRead(s.shotPad,pad(0,1,[2]),false,0));
-  ok(r.chgSrc==='rt'&&r.chg>0.4,'RT + X winds up (src "rt")');
-  frames(1,()=>C.shotPadRead(s.shotPad,pad(0,0),false,0));
-  ok(rec.kicks.length===0&&r.chg===-1,'letting RT go fires nothing');
+  ok(rec.kicks.length===1&&rec.kicks[0].style==='shoot'&&Math.abs(rec.kicks[0].pow-C.SWINGS.shoot.pow)<1e-9,'a kick after holding POWER + RAISE is the plain shot');
  }
  reset();
  {
   const r=rod(),s=solo(r);s.shotPad=C.shotInNew();
-  frames(20,()=>C.shotPadRead(s.shotPad,pad(0,1),false,-1));
-  ok(r.chgSrc==='stick'&&r.chg>0.4,'RT + the right stick pulled back winds up with the STICK as the pull-back');
-  ok(r.chgA===null,'…authoring no angle: the stick is already where the player put it');
-  frames(1,()=>C.shotPadRead(s.shotPad,pad(0,1),false,1));
-  ok(rec.kicks.length===0&&r.shotOn&&r.chgRel>0,'the forward flick banks it for the strike the stick itself makes');
- }
- reset();
- {
-  const r=rod(),s=solo(r);CH.needRaise=false;
-  keys[PW]=true;frames(20);
-  ok(r.chgSrc==='key','needRaise:false restores the old rule: power alone winds up');
-  keys[PW]=false;frames(1);
-  ok(rec.kicks.length===1&&rec.kicks[0].on,'…and letting it go fires');
-  CH.needRaise=true;
+  frames(30,()=>C.shotPadRead(s.shotPad,pad(0,1,[2]),false));
+  ok(!r.shotOn&&rec.kicks.length===0,'a pad: RT + X held winds nothing up');
+  frames(1,()=>C.shotPadRead(s.shotPad,pad(0,0),false));
+  ok(rec.kicks.length===0,'...and letting go fires nothing');
  }
  reset();
 
@@ -259,11 +191,11 @@ function run(srcShots,srcBinds){
   C.shotKickEdge(r,C.shotKbmAxis(s));
   const k=rec.kicks[0];
   ok(k&&k.style==='shoot'&&k.curve===C.SWINGS.shoot,'POWER + kick is the shot, like RT + A');
-  ok(k&&Math.abs(k.pow-C.SWINGS.shoot.pow)<1e-9,'…uncharged (pow '+(k&&k.pow)+')');
+  ok(k&&Math.abs(k.pow-C.SWINGS.shoot.pow)<1e-9,'…on the shot trim (pow '+(k&&k.pow)+')');
  }
  reset();
  for(const [rt,want] of [[0,'pass'],[0.3,'pass'],[0.9,'shoot']]){
-  const r=rod(),s=solo(r);s.shotPad=C.shotInNew();C.shotPadRead(s.shotPad,pad(0,rt),false,0);
+  const r=rod(),s=solo(r);s.shotPad=C.shotInNew();C.shotPadRead(s.shotPad,pad(0,rt),false);
   C.shotKickEdge(r,C.shotPadAxis(pad(0,rt,[0])));
   ok(rec.kicks.length===1&&rec.kicks[0].style===want&&rec.kicks[0].curve===C.SWINGS[want],'a pad: A with RT at '+rt+' is the '+want+', nothing blended');
   reset();
@@ -292,31 +224,31 @@ function run(srcShots,srcBinds){
   keys.ControlRight=false;frames(1);
   ok(!r.hold.on,'letting go drops it the same frame');
   keys.ControlRight=true;keys[PW]=true;keys[RS]=true;frames(5);
-  ok(!r.hold.on,'a live wind-up cancels the grip');
+  ok(r.hold.on,'power + raise beside finesse keeps the grip (no wind-up to cancel it)');
  }
  reset();
 
  /* ===== 6. HAND-OFF, PHASE, OFF SWITCH ===== */
  {
   const a=rod(),b=rod({idx:1}),s=solo(a);s.rods.push(b);
-  keys[PW]=true;keys[RS]=true;frames(15);
-  ok(a.chg>0,'(a charge is live on rod A)');
+  keys.ControlRight=true;frames(15);
+  ok(a.hold.on,'(finesse grips rod A)');
   s.ctrl=1;frames(1);
-  ok(a.chg===-1&&a.chgSrc===null,'switching rods leaves no wind-up on the rod let go of');
-  ok(rec.kicks.length===0,'…and does not fire it');
-  ok(b.chgSrc==='key','…while the keys, still held, wind up the new rod');
+  ok(!a.hold.on,'switching rods resets the rod let go of');
+  ok(rec.kicks.length===0,'…and fires nothing');
+  ok(b.hold.on,'…while the key, still held, grips the new rod');
  }
  reset();
  {
-  const r=rod(),s=solo(r);keys[PW]=true;keys[RS]=true;frames(10);
+  const r=rod(),s=solo(r);keys.ControlRight=true;frames(10);
   S.phase='pause';frames(1);
-  ok(r.chg===-1&&rec.kicks.length===0,'pausing mid-wind-up clears it without a shot');
+  ok(!r.hold.on&&rec.kicks.length===0,'pausing resets the held rod without a shot');
  }
  reset();
  {
   const r=rod(),s=solo(r);C.SHOT.on=false;
   keys[PW]=true;keys[RS]=true;keys.ControlRight=true;frames(20);
-  ok(r.chg===-1&&!r.shotOn&&!r.hold.on,'shots off: the modifiers do nothing at all');
+  ok(!r.shotOn&&!r.hold.on,'shots off: the modifiers do nothing at all');
   ok(C.shotKbmAxis(s)===0,'…and the kick axis is 0, i.e. the plain kick');
   C.SHOT.on=true;
  }
@@ -465,14 +397,6 @@ function run(srcShots,srcBinds){
   r.kickT=-1;rec.kicks.length=0;
   C.shotKickEdge(r,C.shotPadAxis(full));
   ok(rec.kicks.length===0&&r.pinPose&&r.pinFwd,'LT down + A poses the forward pin');
- }
- reset();
- {
-  // a Total Control stick wind-up is live (no kickRod, no source of its own to release): the press is not the pose
-  const r=rod(),s=solo(r);
-  r.chg=0.4;r.chgSrc='stick';
-  C.shotKickEdge(r,-1);
-  ok(!r.pinPose&&!r.pinFwd,'a live wind-up is never posed over');
  }
  reset();
  {
@@ -816,7 +740,7 @@ function run(srcShots,srcBinds){
    ok(rec.kicks.length===1&&rec.kicks[0].style==='snake','power + kick under the forward leg: the snake');}
   reset();
   {const r=mid(),s=solo(r);keys.ControlRight=true;frames(2);back(r);frames(1);keys[PW]=true;keys[RZ]=true;frames(6);
-   ok(r.chg<0&&!!r.pinB&&r.pinOn,'power + raise on a pinned ball winds nothing up: the pin holds (chg '+r.chg+')');}
+   ok(!!r.pinB&&r.pinOn&&rec.kicks.length===0,'power + raise on a pinned ball: the pin holds');}
   reset();
  }
  reset();
@@ -969,16 +893,10 @@ base.fails.forEach(f=>console.log('  FAIL  '+f));
 /* ---- mutations ---- */
 const muts=[];
 function mutate(file,find,repl,name){muts.push({file,find,repl,name});}
-mutate('shots','I.key=(pw&&(!SHOTC.charge.needRaise||rz))?1:0;','I.key=0;','the merge drops the keyboard\'s power source');
-mutate('shots','I.key=(pw&&(!SHOTC.charge.needRaise||rz))?1:0;','I.key=pw?1:0;','POWER alone winds up on the keyboard');
-mutate('shots','   else if(o.rz)o.rt=rt;','   else o.rt=rt;','RT alone winds up on the pad');
-mutate('shots','  if(was!==\'stick\'&&C.needRaise){','  if(false){','letting go of a wind-up fires it');
-mutate('shots','   r.chgRel=k;r.chgGrace=C.grace;r.chg=-1;\n   shotDisarm(r);','   r.chgRel=k;r.chgGrace=C.grace;r.chg=-1;','a cancelled wind-up stays armed for the next contact');
-mutate('shots',' if(k<0&&r.chgGrace>0&&r.chgRel>0&&r.kickT<0){',' if(false){','a kick a frame late loses the wind-up');
-mutate('shots','const own=r.chgSrc?shotSrcDepth(I,r.chgSrc):0;','const own=0;','another source can steal a live wind-up');
+mutate('shots',' const p=pw!=null?!!pw:shotPowHeld(r);',' const p=false;','power + kick passes');
+mutate('shots','I.m=clamp((pl?P.m:0)+shotAxis(fn?1:0,pw?1:0),-1,1);','I.m=clamp(pl?P.m:0,-1,1);','the merge drops the keyboard\'s power from the axis');
 mutate('shots','s.kbmFin=fn?Math.min(1,(s.kbmFin||0)+dt/Math.max(1e-3,K.holdRamp)):0;','s.kbmFin=fn?1:0;','the keyboard grip steps straight to full');
-mutate('shots','  shotVerdict(r,k);\n  shotFire(r,true,k);','  shotFire(r,true,k);','a kick-released charge leaves no verdict');
-mutate('shots','if(s.shotRod&&s.shotRod!==r){shotReset(s.shotRod);rodInputRelease(s.shotRod);}','','a dropped rod keeps its wind-up');
+mutate('shots','if(s.shotRod&&s.shotRod!==r){shotReset(s.shotRod);rodInputRelease(s.shotRod);}','','a dropped rod keeps its grip');
 mutate('shots','I.lt=Math.max(pl?P.lt:0,s.kbmFin);','I.lt=pl?P.lt:0;','finesse never grips');
 mutate('binds','for(let i=0;i<l.length;i++)if(keys[l[i]]&&seatForDev(bindDev(l[i]))===s)return true;','for(let i=0;i<l.length;i++)if(keys[l[i]])return true;','a held input drives every seat, whoever owns the device');
 mutate('binds','  if(l.indexOf(code)>=0){bindSet(b.act,l.filter(c=>c!==code));moved.push(b.act);}','','rebinding leaves the key on the action that had it');
@@ -986,9 +904,8 @@ mutate('binds',' if(bindReserved(code))return {ok:false,why:\'reserved\',moved:[
 mutate('binds','  if(b.act===act||b.grp!==g)continue;','  if(b.act===act)continue;','a clash in one group steals across groups');
 mutate('shots','  I.rz=rz||(pl&&P.rz)||!!s.rzEdge;s.rzEdge=false;','  I.rz=rz||(pl&&P.rz);s.rzEdge=false;','a raise tapped between frames is lost');
 mutate('shots','  I.fin=fn||(pl&&P.fin);','  ','the pin waits on the eased grip, not the key');
-mutate('shots',' if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.chg>=0||r.kickT>=0)return false;',' return false;','finesse + kick never poses the forward pin');
-mutate('shots',' if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.chg>=0||r.kickT>=0)return false;',' if(!W||!W.on||!P.on||r.chg>=0||r.kickT>=0)return false;','a kick with no finesse poses the forward pin');
-mutate('shots',' if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.chg>=0||r.kickT>=0)return false;',' if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.kickT>=0)return false;','a live wind-up is posed over');
+mutate('shots',' if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.kickT>=0)return false;',' return false;','finesse + kick never poses the forward pin');
+mutate('shots',' if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.kickT>=0)return false;',' if(!W||!W.on||!P.on||r.kickT>=0)return false;','a kick with no finesse poses the forward pin');
 mutate('shots',' else if(I.rz){r.pinPose=true;if(rzUp&&!r.pinB){r.pinFwd=false;r.fwdStk=0;}}',' else if(I.rz){r.pinPose=true;if(!r.pinB){r.pinFwd=false;r.fwdStk=0;}}','a held raise undoes the forward pose asked for after it');
 mutate('shots',' else if(I.rz){r.pinPose=true;if(rzUp&&!r.pinB){r.pinFwd=false;r.fwdStk=0;}}',' else if(I.rz){r.pinPose=true;if(rzUp){r.pinFwd=false;r.fwdStk=0;}}','a raise press turns a held ball\'s forward pin into the back pin');
 mutate('shots',' else if(I.rz){r.pinPose=true;if(rzUp&&!r.pinB){r.pinFwd=false;r.fwdStk=0;}}',' else if(I.rz){r.pinPose=true;}','a raise press never takes the pin back');
@@ -998,10 +915,9 @@ mutate('shots','if(!r.pinFwd){if(!p&&shotPinPassOn(r))shotPinPass(r);else shotPi
 mutate('shots','else if(p&&shotSnakeOn())shotSnakeFire(r);','else if(shotSnakeOn())shotSnakeFire(r);','a kick alone under the forward leg snakes');
 mutate('shots','p=pw!=null?!!pw:shotPowHeld(r);','p=shotPowHeld(r);','a pad face button\'s pass or shoot is ignored');
 mutate('shots','||!!(P&&P.live&&P.pw>=SHOTC.mod.powAt)','','the pad\'s RT is not power for the pin shot');
-mutate('shots','if(C.on&&r.kickT<0&&!r.pinB){','if(C.on&&r.kickT<0){','power + raise on a pinned ball winds up and drops it');
 mutate('shots','return !!(r&&D&&D.on&&D.roles.indexOf(r.role)>=0);','return !!(r&&D&&D.on);','the ATT passes on one press too');
 mutate('shots','return !!(r&&D&&D.on&&D.roles.indexOf(r.role)>=0);','return !!(r&&D&&D.roles.indexOf(r.role)>=0);','press.on is ignored');
-mutate('shots','r.shotPow=(SW?SW.pow:1)*(k>=0','r.shotPow=(r.shotOn?r.shotPow:SW?SW.pow:1)*(k>=0','the pass keeps a shot trim left armed');
+mutate('shots',' r.shotPow=SW?SW.pow:1;',' r.shotPow=r.shotOn?r.shotPow:SW?SW.pow:1;','the pass keeps a shot trim left armed');
 mutate('shots',"kickRod(r,'pinPass',shotPinPassAim(r));","kickRod(r,'pinShot',shotPinPassAim(r));",'the pass swings as the pin shot');
 mutate('shots',"kickRod(r,'pinPass',shotPinPassAim(r));","kickRod(r,'pass',shotPinPassAim(r));",'the pass swings as the loose-ball pass');
 mutate('shots',"kickRod(r,'pinPass',shotPinPassAim(r));","kickRod(r,'pinPass',null);",'the pass is aimed at nobody');
@@ -1045,7 +961,7 @@ mutate('shots','  v=(fwd&&hop&&Math.abs(o-r.offset)>A.align+1)?Math.max(T.v,A.ho
 mutate('shots','  v=(fwd&&hop&&Math.abs(o-r.offset)>A.align+1)?Math.max(T.v,A.hop.v):T.v;','  v=Math.max(T.v,A.hop.v);','the man arrives over the ball at the hop speed');
 mutate('shots','function shotFwdZ(){const T=SHOTC.pin.assist.settle;return T&&T.on?T.z:0;}','function shotFwdZ(){return 0;}','the forward assist looks only as far as the clearance');
 mutate('shots',' r.fwdKT=0;r.fwdStk=0;r.fwdBlk=false;r.fwdU=false;',' ','a reset leaves the hop and stroke stamps on the rod');
-mutate('shots',' if(fin&&P.fwd.on&&r.kickT>=0&&r.heldFwd&&r.kickHold&&I.kh&&r.chg<0&&!r.pinB&&I.m<=SHOTC.mod.fwdAt){',' if(false){','finesse on a kick-held leg does nothing (the swing keeps it)');
+mutate('shots',' if(fin&&P.fwd.on&&r.kickT>=0&&r.heldFwd&&r.kickHold&&I.kh&&!r.pinB&&I.m<=SHOTC.mod.fwdAt){',' if(false){','finesse on a kick-held leg does nothing (the swing keeps it)');
 mutate('shots','r.kickT>=0&&r.heldFwd&&r.kickHold&&I.kh','r.kickT>=0&&r.kickHold&&I.kh','finesse cuts a swing short before it is held forward');
 mutate('shots','r.kickT>=0&&r.heldFwd&&r.kickHold&&I.kh','r.kickT>=0&&r.heldFwd&&I.kh','a swing frozen over a ball is taken for the player\'s hold');
 mutate('shots','&&!r.pinB&&I.m<=SHOTC.mod.fwdAt){','&&!r.pinB){','power cancelling finesse still takes the held leg');
@@ -1095,7 +1011,7 @@ mutate('shots',"   if(dz<lane)return keep;","   if(dz<lane)continue;","a ball in
 mutate('shots',"   if(rel>=Q.back&&rel<=Q.front&&dz<=best){best=dz;rel0=rel;}","   if(dz<=best){best=dz;rel0=rel;}","the square reaches a ball the foot cannot");
 mutate('shots'," let best=Q.zMax,rel0=null;"," let best=1e9,rel0=null;","the square turns for a ball anywhere along the row");
 mutate('shots'," if(!Q||!Q.on||typeof hitAngle!=='function')return null;"," if(typeof hitAngle!=='function')return null;","square.on false is ignored");
-mutate('shots',' shotFire(r,p||k>=0,k);',' shotFire(r,k>=0,k);','power + kick off the pin passes');
+mutate('shots',' shotFire(r,p);',' shotFire(r,false);','power + kick off the pin passes');
 mutate('shots',' if(!p&&shotsOn()&&shotPinFwdPress(r,m))return;',' ','finesse + kick is the swing again');
 mutate('shots',' if(r.pinOn&&r.pinPose&&!r.pinB&&!P.latch&&!stk){',' if(false){','the pose is latched again (the old rule)');
 mutate('shots',' if(r.pinOn&&r.pinPose&&!r.pinB&&!P.latch&&!stk){',' if(r.pinOn&&r.pinPose&&!P.latch&&!stk){','letting the raise go drops a pinned ball\'s pose');
@@ -1143,9 +1059,9 @@ mutate('shots','if(!I.fin||S.lastTouch!==s.team||r.pinB)s.rcvT=0;','if(!I.fin||S
 mutate('shots','   else if(!I.rcv){r.fwdOut=true;','   else{r.fwdOut=true;','the stroke\'s receive does not hold the pose');
 mutate('shots','(I.kh?!r.pinKh:I.rcv&&!(r.pinPose&&r.pinFwd))','(I.kh&&!r.pinKh)','a rod taken over is not posed by the stroke\'s receive');
 mutate('shots','&&I.fin&&(I.kh||I.rcv)&&I.m','&&I.fin&&I.kh&&I.m','the stroke\'s receive does not ask the mates');
-mutate('shots',' if(!r.pinOn&&P.fwd.raise&&I.kh&&r.chg<0&&r.kickT<0&&(r.fwdRz||(r.pinPose&&r.pinFwd))){r.fwdRz=true;r.pinKh=false;}else r.fwdRz=false;',' r.fwdRz=false;','finesse let go with kick held drops the forward leg');
+mutate('shots',' if(!r.pinOn&&P.fwd.raise&&I.kh&&r.kickT<0&&(r.fwdRz||(r.pinPose&&r.pinFwd))){r.fwdRz=true;r.pinKh=false;}else r.fwdRz=false;',' r.fwdRz=false;','finesse let go with kick held drops the forward leg');
 mutate('shots','{r.fwdRz=true;r.pinKh=false;}','{r.fwdRz=true;}','finesse again with kick held does not re-pose the forward pin');
-mutate('shots','P.fwd.raise&&I.kh&&r.chg<0','P.fwd.raise&&r.chg<0','the forward raise outlives the kick');
+mutate('shots','P.fwd.raise&&I.kh&&r.kickT<0','P.fwd.raise&&r.kickT<0','the forward raise outlives the kick');
 mutate('shots','!r.pinOn&&P.fwd.raise&&I.kh','!r.pinOn&&I.kh','fwd.raise false is ignored');
 mutate('shots','r.fwdR=false;r.fwdRz=false;r.ppS=-1e9;','r.fwdR=false;r.ppS=-1e9;','a reset leaves the forward raise on the rod');
 mutate('shots','  const fr=on?shotRollAngle(r,1):null;','  const fr=null;','a ball rolling along the row under the forward leg gets the pose angle');

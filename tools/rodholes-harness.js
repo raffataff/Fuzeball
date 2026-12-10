@@ -61,7 +61,7 @@ function ring(name,x,y0,y1){return {isMesh:true,name:name,castShadow:true,materi
   __bb:{min:{x:x-1.4,y:y0==null?6.1:y0,z:-37},max:{x:x+1.4,y:y1==null?8.9:y1,z:37}}};}
 function root(list){return {traverse:function(cb){cb(this);list.forEach(cb);}};}
 function mkRod(team,sta){return {team:team,role:'MID',stats:{spd:5,str:5,acc:5,ctl:5,rea:5,sta:sta,iq:5},
-  chg:-1,chgBlock:0,exert:0};}
+  exert:0};}
 // run a material's onBeforeCompile the way the renderer would, once, and hand back the shader
 function compile(m,vs,fs){
  var sh={uniforms:{},vertexShader:vs==null?VERT_SRC:vs,fragmentShader:fs==null?FRAG_SRC:fs};
@@ -70,7 +70,6 @@ function compile(m,vs,fs){
 }
 var S={time:0,matchTime:0,teamStats:null,balls:[],seats:[]};
 function seatOf(){return null;}
-var CHG_COL=CONFIG.shots.charge.bandCol;
 `;
 
 const src=[
@@ -81,7 +80,7 @@ const src=[
  rd('js/stats.js'),
  slice(rd('js/world.js'),'kitLin'),
  'const SHOTC=CONFIG.shots;',
- ['shotsOn','shotChgBand','shotCharge','shotChargeBand','shotChargeBlock'].map(n=>slice(rd('js/shots.js'),n)).join('\n'),
+ slice(rd('js/shots.js'),'shotsOn'),
  slice(rd('js/matchstats.js'),'msScorer'),
  slice(rd('js/models.js'),'rodHoleShader'),
  slice(rd('js/models.js'),'registerRodHoles'),
@@ -90,7 +89,7 @@ const src=[
  region(rd('js/fx.js'),'let rhGoalRod=-1,rhGoalT=0;','function rodHoleGoal(')+slice(rd('js/fx.js'),'rodHoleGoal'),
  region(rd('js/fx.js'),'const RH=CONFIG.fx.rodHoles;','function spawnTrail('),
  'globalThis.__x={};for(const k of ["registerRodHoles","rodHoleShader","rodHolesUpdate","rodHoleSpent",'+
- '"rodHoleFill","stFat","stFatRamp","RH","RH_IDLE","RH_WARM","RH_HOT","RH_BAND","CONFIG","skinRodHoles",'+
+ '"rodHoleFill","stFat","stFatRamp","RH","RH_IDLE","RH_WARM","RH_HOT","CONFIG","skinRodHoles",'+
  '"msScorer","rodHoleGoal","stTire","stExert"])globalThis.__x[k]=eval(k);'+
  'globalThis.__set=(k,v)=>{eval(k+"=v");};globalThis.__get=k=>eval(k);'
 ].join('\n');
@@ -134,7 +133,6 @@ ok(RH.mid>0&&RH.mid<1,'A2 mid sits strictly inside the colour ramp');
 ok(RH.fillMin>=0&&RH.fillMin<0.5,'A3 fillMin leaves most of the travel to the gauge');
 ok(RH.fillSoft>0,'A4 fillSoft positive (0 would alias the waterline at 30px)');
 ok(RH.lerp>0,'A5 lerp positive');
-ok(X.RH_BAND.length===CFG.shots.charge.bandCol.length,'A6 band colours come from CONFIG.shots.charge');
 const sLin=c=>c<0.04045?c*0.0773993808:Math.pow(c*0.9478672986+0.0521327014,2.4);
 near(X.RH_IDLE.g,sLin(((RH.idle>>8)&255)/255),1e-6,'A7 the idle green is read as sRGB (kitLin), or the tone mapper washes it to mint');
 
@@ -247,16 +245,9 @@ ok(dist(c5,X.RH_IDLE)>0.1&&dist(c5,X.RH_HOT)>0.1,'E5 a default sta-5 rod lands b
  ok(e.v>drained+0.05,'E6 the colour leads the level (gamma) — '+(e.v*100).toFixed(0)+'% coloured at '+(drained*100).toFixed(0)+'% drained');
 }
 
-/* ---------- F · charge, and the off switch ---------- */
+/* ---------- F · the off switch ---------- */
 const G=boot(),lG=rig(G,0); spend(G,1); run(G,600);
-ok(G.__get('rodHoleMeshes')[0].fill<0.3,'F1 the ring is drained before the wind-up');
-const sweet=(CFG.swings.shoot.charge.sweetFrom+CFG.swings.shoot.charge.sweetTo)/2;
-G.__get('rods').forEach(r=>{r.chg=sweet;}); run(G,600);
-near(lG[0].fill,1,0.02,'F2 a wind-up fills the ring completely — a charge is not a level');
-ok(dist(lG[0].col,X.RH_BAND[1])<0.06,'F3 ...in the SAME gold as the seat marker');
-G.__get('rods').forEach(r=>{r.chgBlock=CFG.shots.charge.blockAt;}); run(G,600);
-ok(dist(lG[0].col,X.RH_BAND[3])<0.06,'F4 a wind-up the sweep guard refuses shows the blocked colour, not gold');
-G.__get('rods').forEach(r=>{r.chg=-1;r.chgBlock=0;});
+ok(G.__get('rodHoleMeshes')[0].fill<0.3,'F1 the ring is drained');
 G.__set('cfg.rodHoles',false); run(G,10);
 near(lG[0].mat.userData.rhU.rhFill.value,1,1e-9,'F5 Options toggle off hands the ring back full');
 ok(lG[0].mat.userData.rhU.rhGlow.value.getHex()===0,'F6 ...and unlit');
@@ -281,11 +272,6 @@ run(GG,1);
 const gCol=new (GG.__get('THREE').Color)(GG.__get('cfg').redColor);
 ok(dist(lGG[2].col,gCol)<0.02,'G4 the SCORER\'s ring takes the scoring team\'s colour on the first frame — a flash does not ease in');
 ok(dist(lGG[5].col,gCol)>0.1,'G5 ...and only that ring; the rest carry on reading stamina');
-// it must outrank a live wind-up too
-const sw2=(CFG.swings.shoot.charge.sweetFrom+CFG.swings.shoot.charge.sweetTo)/2;
-gRods.forEach(r=>{r.chg=sw2;}); run(GG,1);
-ok(dist(lGG[2].col,gCol)<0.02,'G6 a goal outranks a live charge on the same rod');
-gRods.forEach(r=>{r.chg=-1;});
 // strobe: the glow has to go somewhere over a couple of cycles
 const seen=[];for(let i=0;i<40;i++){run(GG,1);seen.push(lGG[2].mat.userData.rhU.rhGlow.value.r);}
 ok(Math.max(...seen)-Math.min(...seen)>0.2,'G7 it strobes rather than sitting at one brightness');
@@ -358,12 +344,6 @@ const MUT=[
   s=>s.replace(':_rhA.copy(RH_WARM).lerp(RH_HOT,RH.mid<1?(sp-RH.mid)/(1-RH.mid):1);',':_rhA.copy(RH_WARM);'),
   c=>{rig(c,0);spend(c,1);run(c,600);
       return dist(c.__get('rodHoleMeshes')[0].col,c.__x.RH_HOT)>=0.05;}],
- ['a wind-up no longer fills the ring',
-  s=>s.replace('tc=RH_BAND[band]||RH_IDLE;tg=RH.charge.glow;','tc=RH_BAND[band]||RH_IDLE;tg=RH.charge.glow;tf=0;'),
-  c=>{const l=rig(c,5);spend(c,1);
-      const sw=(c.__x.CONFIG.swings.shoot.charge.sweetFrom+c.__x.CONFIG.swings.shoot.charge.sweetTo)/2;
-      c.__get('rods').forEach(r=>{r.chg=sw;});run(c,600);
-      return Math.abs(l[0].fill-1)>0.05;}],
  ['the shader injects without checking the anchor exists',
   s=>s.replace("if(!anchor){console.warn('rod hole shader: no fragment anchor - ring left plain');return;}",
                "if(!anchor){anchor='';}"),

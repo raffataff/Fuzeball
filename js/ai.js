@@ -237,7 +237,7 @@ function backLimit(r,aT,rate,own){
 // would sliding o0 to o1 shove a ball behind the boot? (contact, or the lane while lifted)
 function slideBlocked(r,o0,o1){
  const G=AIC.backGuard;
- if(!G||!G.on||!G.slide||o1===o0||r.kickT>=0||r.pinB||r.act==='catch'||(r.act==='retrieve'&&r.retPh==='pin')||(r.force&&r.role!=='GK')||seatOf(r))return false;
+ if(!G||!G.on||!G.slide||o1===o0||r.kickT>=0||r.pinB||r.act==='catch'||r.act==='wall'||(r.act==='retrieve'&&r.retPh==='pin')||(r.force&&r.role!=='GK')||seatOf(r))return false;
  const dir=r.kickDir,reach=BALL_R*FOOT_BOX_REACH+G.pad,zr=FOOT_BOX.z+reach;
  for(const b of S.balls){
   if(b.scored)continue;
@@ -256,6 +256,51 @@ function slideBlocked(r,o0,o1){
   if(backHit(r,aT,o1)!==null&&backHit(r,aT,o0)===null){BGS.lane++;r.bgT=S.time;return true;}
  }
  return false;
+}
+// --- wall pop (CONFIG.ai.wallPop) ---
+// a still ball on the side wall beside an end man's foot: off (step clear, let it drop, tilt the foot past it), in (slide back into it: physics.js wallPinch pops it along the wall), out (stand still while it rolls clear: a slide pressing on pinches it again)
+function wallPopEnd(r,cd){
+ r.act=null;r.wpPh=null;r.pinPose=false;r.pinA=null;r.wpUntil=S.time+(cd||0);r.aiMan=-1;
+}
+// the man whose foot face meets a wall ball no foot can get over, in the strip no pin holds; -1 if none
+function wallPopMan(r,b){
+ const W=AIC.wallPop,p=b.m.position,rel=(p.x-r.x)*r.kickDir;
+ if(ARENA_ON||!KICK.wallPinch.on||b.pinR||Math.hypot(b.v.x,b.v.z)>=W.maxV||Math.abs(p.z)<F.W/2-BALL_R-W.tol||p.y>=WALL_H||rel<W.relMin||rel>W.relMax)return -1;
+ let bi=-1,be=1e9;
+ for(let i=0;i<r.baseZ.length;i++){
+  if(!manLive(r,i))continue;
+  const e=Math.abs(p.z-(r.baseZ[i]+clamp(p.z-r.baseZ[i],-r.maxOff,r.maxOff)));
+  if(e<be){be=e;bi=i;}
+ }
+ return be>FOOT_BOX.z&&be<FOOT_BOX.z+BALL_R+W.tol?bi:-1;
+}
+// which way it pops: back (behind split or past fwdMax), else forward
+function wallPopBack(rel){ const W=AIC.wallPop;return rel<W.split||rel>=W.fwdMax; }
+// the leg angle that puts the foot's centre lead past the ball, away from the pop
+function wallPopAngle(r,rel){
+ const W=AIC.wallPop,A=ARM*FOOT_T+FOOT_BOX_OFF.x,B=FOOT_BOX_OFF.y,t=wallPopBack(rel)?rel+W.lead:rel-W.lead;
+ return clamp(Math.asin(clamp(t/Math.hypot(A,B),-1,1))-Math.atan2(B,A),-W.maxA,W.maxA)*r.kickDir;
+}
+function wallPopStep(r,best){
+ const W=AIC.wallPop,b=best.real||best,p=b.m.position,dt=1/SIM.hz,s=Math.sign(p.z)||1,rel=(p.x-r.x)*r.kickDir,i=r.wpMan;
+ r.actT+=dt;r.raise=false;r.behindFlag=false;r.aiMan=-1;
+ if(r.wpPh==='out'){r.target=r.offset;if(rel<W.relMin||rel>W.relMax||b.v.length()<0.3||r.actT>W.abortT)wallPopEnd(r,0);return;}   // then the rail pin or retrieve takes it
+ if(r.wpPh==='in'&&b.tchT>r.wpT0&&b.tchTm===r.team&&Math.abs(b.v.x)>0.5){r.wpPh='out';r.target=r.offset;return;}
+ if(!manLive(r,i)||r.actT>W.abortT||b.pinR||Math.abs(p.z)<F.W/2-BALL_R-W.tol-1||p.y>=WALL_H||rel<W.relMin-1||rel>W.relMax+1||(r.wpPh!=='in'&&Math.hypot(b.v.x,b.v.z)>W.bailV)){wallPopEnd(r,W.cd);return;}
+ if(r.wpPh==='off'){
+  r.target=clamp(p.z-s*(FOOT_BOX.z+BALL_R+W.gap)-r.baseZ[i],-r.maxOff,r.maxOff);
+  const clear=Math.abs(p.z-(r.baseZ[i]+r.offset))>FOOT_BOX.z+BALL_R;   // z-clear: the leg turns without touching it
+  if(clear){r.pinPose=true;r.pinOn=false;r.pinA=wallPopAngle(r,rel);}
+  const set=clear&&Math.abs(r.target-r.offset)<0.05&&Math.abs(r.slideV)<1&&Math.abs(r.angle-r.pinA)<0.05&&p.y<BALL_R+0.2&&b.v.length()<W.maxV;
+  r.wpT=set?r.wpT+dt:0;
+  if(r.wpT>=W.dropT){r.wpPh='in';r.wpT=0;r.wpT0=S.time;}
+  return;
+ }
+ const P=KICK.wallPinch,go=clamp(Math.abs(W.land[wallPopBack(rel)?0:1]-rel)/(W.roll*P.k),P.minV+0.5,W.inV);   // the slide whose pop rolls to its landing spot
+ const v=Math.min(go,Math.abs(r.slideV)+AIC.slide.cmdTol*0.9);   // ramped inside cmdTol, so aiSlide drives it as a speed (a jump from rest it doubles)
+ r.target=r.offset+s*v*dt;                          // the pinch reads the slide it stops
+ r.wpT+=dt;
+ if(r.wpT>W.inT)wallPopEnd(r,W.cd);
 }
 // --- retrieve action (CONFIG.ai.retrieve) ---
 // slow ball behind the heel: side, lift, over, pin; a failed pin swings the shot from the lift on an open lane (the drop) or steps clear
@@ -300,16 +345,14 @@ function retrieveStep(r,best,D){
  const mn=retrieveMan(r,bz);
  if(!mn){retrieveEnd(r,RT.cd);return;}                  // slid out of reach (the ball rolled to a wall)
  if(r.retPh==='side'){
-  const up=r.retFl;                                     // a re-seat from a forward pin: the leg stays up and forward while the man steps clear, so either way is free
-  if(up){r.pinOn=true;r.pinPose=true;r.pinA=AIC.catch.recv.lift.angle*dir;}
   if(inLaneZ(r,bz,cz)){
    if(!r.retDir){
     // committed once, away from the man on the ball (the near side crosses the lane)
     const nm=nearestMan(r,bz),away=(nm>=0&&r.baseZ[nm]+r.offset-bz<0)?-1:1;
     if(clearOffset(r,bz,cz,away)!=null)r.retDir=away;
-    else if(rel<RT.crossRel||up)r.retDir=-away;        // the ball is beyond the reach of a boot sliding past it, or the leg is up: the other way is free
-    else{retrieveEnd(r,RT.cd*2);return;}                // otherwise the way clear runs through the ball: give up
+    else{r.retDir=-away;if(rel>=RT.crossRel)r.retFl=true;}   // past the slide stop: the other way, a ball a passing boot reaches crossed with the leg up and forward
    }
+   if(r.retFl){r.pinOn=true;r.pinPose=true;r.pinA=AIC.catch.recv.lift.angle*dir;}   // a re-seat or a crossing: the leg up and forward while the man steps clear, so either way is free
    const o=clearNear(r,bz,cz,r.retDir);
    if(o==null){retrieveEnd(r,RT.cd);return;}           // nowhere to stand clear of it
    r.retZ=o;r.target=o;
@@ -836,7 +879,7 @@ function plannedKick(r,style,aim,launch,ev){
  r.target=r.offset+launch.slide/SIM.hz;
 }
 // --- catch (CONFIG.ai.catch) ---
-const CAS={snake:0,enter:0,front:0,behind:0,side:0,meet:0,meetOk:0,tap:0,tapOk:0,tapFail:0,retHold:0,keep:0,back:0,pin:0,hand:0,shot:0,pass:0,steer:0,run:0,runFire:0,recv:0,recvPin:0,reseat:0,fwdCarry:0,fwdTap:0,fwdWork:0,carryFirst:0,tapFirst:0,stoppedFetch:0,stoppedHit:0,fetch:0,fetchOk:0,ahead:0,hit:0,hitLoose:0,hitHit:0,hitSent:0,hitOk:0,fwdBrake:0,fwdLift:0,thru:0,thruOk:0,behindOk:0,take:0,puPlay:0,puWide:0,puFake:0,puFire:0,puMiss:0,rdyWait:0,rdyPass:0,lost:0,flip:0,tt:0,ttGo:0,ttTouch:0,ttLook:0,ttCommit:0,ttStraight:0,ttCut:0,ttShot:0,ttCatch:0,ttGate:0,ttLat:0,ttGoLat:0,ttLoose:0,ttRoll:0,ttSetupToward:0,ttSetupAway:0,ttSetupShot:0,ttThru:0,ttThPlan:0,ttSoft:0,ttSoftRoom:0,ttFwd:0,under:0,underFetch:0,underOff:0,laneLate:0};   // soak tallies (tools/catch-soak.js)
+const CAS={snake:0,enter:0,front:0,behind:0,side:0,meet:0,meetOk:0,tap:0,tapOk:0,tapFail:0,retHold:0,keep:0,back:0,pin:0,hand:0,shot:0,pass:0,steer:0,run:0,runFire:0,recv:0,recvPin:0,reseat:0,fwdCarry:0,fwdTap:0,fwdWork:0,carryFirst:0,tapFirst:0,stoppedFetch:0,stoppedHit:0,fetch:0,fetchOk:0,ahead:0,hit:0,hitLoose:0,hitHit:0,hitSent:0,hitOk:0,fwdBrake:0,fwdLift:0,thru:0,thruOk:0,behindOk:0,take:0,puPlay:0,puWide:0,puFake:0,puFire:0,puMiss:0,rdyWait:0,rdyPass:0,lost:0,flip:0,tt:0,ttGo:0,ttTouch:0,ttLook:0,ttCommit:0,ttStraight:0,ttCut:0,ttShot:0,ttCatch:0,ttGate:0,ttLat:0,ttGoLat:0,ttLoose:0,ttRoll:0,ttSetupToward:0,ttSetupAway:0,ttSetupShot:0,ttThru:0,ttThPlan:0,ttSoft:0,ttSoftRoom:0,ttFwd:0,under:0,underFetch:0,underOff:0,laneLate:0,drag:0,dragHold:0,dragLoose:0,dragOn:0,dragShot:0,spKick:0,spTt:0,spShot:0,spBack:0};   // soak tallies (tools/catch-soak.js)
 // the way forward from a ball at (bx,bz) leaving at slope sl (z gained per unit of x, 0 = dead ahead): ATT the line to goal and the mouth, everyone else the gap past the row in front
 function pinOutlet(r,bx,bz,obs,goalX,sl){
  sl=sl||0;
@@ -897,7 +940,8 @@ function laneShut(r,b){const m=laneMin(r);if(m===-Infinity)return false;const p=
 function puWant(r,b,late,fw){
  const P=AIC.catch.push,PL=P.play;
  if(r.puPh)return true;
- if(!P.on||!PL||!PL.on||PL.roles.indexOf(r.role)<0||(fw&&(byTeam(PL.fwd,r.team)||[]).indexOf(r.role)<0)||r.force||(r.puN|0)>=PL.tries)return false;
+ const fl=Array.isArray(PL.fwd?.[0])?PL.fwd[r.team]:PL.fwd;   // a role list, or [[red], [blue]] (byTeam read ['ATT'] as a pair: blue never pulled)
+ if(!P.on||!PL||!PL.on||PL.roles.indexOf(r.role)<0||(fw&&(fl||[]).indexOf(r.role)<0)||r.force||(r.puN|0)>=PL.tries)return false;
  const d=teamDiff(r.team);
  if(r.puRoll==null){const u=byTeam(PL.use,r.team)[d];r.puRoll=rngAi(r.idx)()<((u&&typeof u==='object'?u[r.role]:u)||0);}
  if(!r.puRoll&&!late)return false;
@@ -984,9 +1028,10 @@ function pinTarget(r,b,obs,goalX,fwd=false){
 // a new hold; a re-pin of the ball this rod just lost (catch.keep) is the same possession: its tries, draws and age carry on
 function pinPlayStart(r){
  const b=r.pinB,p=b.m.position,K=AIC.catch.keep,wk=r.tapWk;
- r.pcZ0=p.z;r.pcTz=null;r.pcEv=0;r.pcOut=-1e9;r.pcDir=0;r.pcRdy=0;r.pcFwdN=0;r.pcBrk=0;r.pcSgn=0;r.pcTurnT=0;r.pcFwdDir=0;r.pcWalkZ=null;r.pcSn=false;r.pcLn=0;r.puPh=null;r.puB=false;r.tapWk=false;
+ r.pcZ0=p.z;r.pcTz=null;r.pcEv=0;r.pcOut=-1e9;r.pcDir=0;r.pcRdy=0;r.pcFwdN=0;r.pcBrk=0;r.pcSgn=0;r.pcTurnT=0;r.pcFwdDir=0;r.pcWalkZ=null;r.pcSn=false;r.pcLn=0;r.pcRm=0;r.puPh=null;r.puB=false;r.tapWk=false;
  if(K&&K.on&&r.pkB===b&&S.time-r.pkT<=K.t&&(wk||Math.abs(p.z-r.pkZ)<=K.d)){r.pcAge=r.pkAge;CAS.keep++;return;}   // a work tap's re-pin is the same hold, however far it rolled
  r.pcAge=0;r.pcWalkN=0;r.ttRoll=null;r.pcSnD=null;r.puN=0;r.puRoll=null;r.wkRoll=null;
+ r.dgRoll=null;
 }
 function forwardPinCarry(r,b,z){
  r.pcTz=z;r.pcFwdDir=Math.sign(z-b.m.position.z);r.pcTurnT=S.time+AIC.catch.recv.walk.turnT;CAS.fwdCarry++;
@@ -1058,6 +1103,7 @@ function pinPlay(r,best,t,dt,tap){
   if(play!=null)return play;
  }
  const OP=open&&CA.open?CA.open[r.role]:null;
+ if(tap&&!open&&!mull&&!late&&dragWant(r,b,t))return 5;            // the drag: along the row off the foot's side to a lane, the shot from the lift
  if(tap&&!open&&!mull&&CA.tictac.first&&ttWant(r,b,t,obs,goalX,work))return 4;
  const passRole=PS.roles.includes(r.role);
  let pk=null;
@@ -1075,6 +1121,7 @@ function pinPlay(r,best,t,dt,tap){
  else if(late){
   const lnow=(still||sn||sl)?now:pinOutlet(r,p.x,p.z,obs,goalX,0);
   if(!sn&&(r.force||!LT||byTeam(LT.shot,r.team))&&lnow>=laneMin(r)){v=1;r.pcWhy=r.force?'force':'late';}
+  else if(LT&&LT.stuckT!=null&&!r.force&&r.pkAge>=catchT(r,'holdT')+LT.stuckT&&(r.pcTz==null||still)){v=1;r.pcWhy='stuck';CAS.stuck=(CAS.stuck|0)+1;}   // nothing worked it (or a carry that can't get there): shot anyway, not a wait for the whistle
   else if(!r.pcLn){r.pcLn=1;CAS.laneLate++;}
  }
  if(pk&&(!open||v===2))recvReady(r,pk.cands);                      // the mates it could pass to get their pose up and a man on the lane
@@ -1107,9 +1154,13 @@ function pinPlay(r,best,t,dt,tap){
  if(fwd){
   const WK=RV.tap.work,wkOk=tap&&!open&&!r.force&&WK&&WK.on&&t>=WK.wait;
   if(late&&!r.force){
+   if(r.pcRm&&r.pcTz==null&&work&&wkOk&&(r.tapPk=workTap(r,b,obs,goalX)))return 3;   // room made: roll it before any carry back in
    const fp=forwardPinPlay(r,b,obs,goalX,tap,mull);
    if(fp!=null)return fp;
-   return work&&wkOk&&(r.tapPk=workTap(r,b,obs,goalX))?3:0;        // a late hold rolls it on whatever the draw
+   if(work&&wkOk&&(r.tapPk=workTap(r,b,obs,goalX)))return 3;        // a late hold rolls it on whatever the draw
+   const mz=work&&wkOk&&(r.wkN|0)<WK.chain?tapRoomZ(r,b,obs,goalX,true):null;
+   if(mz!=null){r.pcRm=1;CAS.tapRoom=(CAS.tapRoom|0)+1;return forwardPinCarry(r,b,mz);}   // jammed at the stop: out wide first
+   return 0;
   }
   if(!mull&&wkOk&&workDraw(r)&&(r.tapPk=workTap(r,b,obs,goalX)))return 3;
   if(!mull&&!open&&!r.force&&r.pcWalkZ!=null&&r.pcWalkN<RV.walk.tries&&S.time>=r.pcTurnT){
@@ -1121,6 +1172,7 @@ function pinPlay(r,best,t,dt,tap){
  pinCarryEval(r,b,obs,goalX,tap);
  if(r.tapPk)return 3;
  if(tap&&r.pcTz==null&&r.pcOut<SWINGS.pinShot.open&&ttWant(r,b,t,obs,goalX,work))return 4;   // nothing opens a lane by carrying or tapping: work the ball between two men until one does
+ if(tap&&r.pcTz==null&&(r.tapN|0)<CA.tap.maxChain&&r.pcOut<SWINGS.pinShot.open&&S.time>=(r.tapCd||0)){const mz=tapRoomZ(r,b,obs,goalX,false);if(mz!=null){r.pcTz=mz;if(!r.pcRm){r.pcRm=1;CAS.tapRoom=(CAS.tapRoom|0)+1;}}}   // the tap jammed at the stop: out wide first
  if(r.pcTz!=null){
   const mi=b.pinMan,cz=clamp(r.pcTz,r.pcZ0-CA.slideMax,r.pcZ0+CA.slideMax);
   r.target=clamp(cz-b.pinDz-r.baseZ[mi],-r.maxOff,r.maxOff);
@@ -1421,9 +1473,10 @@ function catchEnd(r,cd,why){
  if(r.ttOn){r.ttOn=false;r.ttPh=null;r.ttCd=S.time+AIC.catch.tictac.cd;}
  if(r.catPh==='under')r.unCd=S.time+AIC.catch.under.cd;
  if(r.pinB)pinRelease(r);
- r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;r.ftPh=null;r.puPh=null;r.unPh=null;
+ r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;r.ftPh=null;r.puPh=null;r.unPh=null;r.spK=false;
  r.act=null;r.catPh=null;r.catMan=-1;r.catCd=cd||0;
  r.tapN=0;r.wkN=0;r.tapWk=false;r.tapPk=null;r.catCush=false;r.catDeep=false;r.tapF=false;r.catFwd=false;r.rvRestT=0;r.hPh=null;r.tapHit=false;
+ r.dgPh=null;r.dgPk=null;
  r.aiMan=-1;                                                      // free the man-index hysteresis for the ordinary re-pick
 }
 // the man that can stand under a ball arriving at za in tAr s, and the slide offset that does it; null if none can
@@ -1440,8 +1493,8 @@ function catchMan(r,za,tAr){
  return _cm.i<0?null:_cm;
 }
 // tap: a neighbouring man the held ball could be sent to, and the way forward from where it will end up (the receiving man drifts along with it): {j,s,out} or null
-// any: a work tap (catch.recv.tap.work): the neighbour with the best lane takes it, open or not
-function tapEval(r,b,obs,goalX,walk,any){
+// any: a work tap (catch.recv.tap.work): the neighbour with the best lane takes it, open or not; free: slide room toward him not asked (tapRoomZ)
+function tapEval(r,b,obs,goalX,walk,any,free){
  const CA=AIC.catch,TP=CA.tap,p=b.m.position,mi=b.pinMan,zl=F.W/2-BALL_R-1;
  const fb=r.angle*r.kickDir>CA.recv.fwdMin?TP.fwd:null;              // a forward leg holds the ball further back and nearer the pivot
  if(!TP||!TP.on||S.time<(r.tapCd||0)||TP.roles.indexOf(r.role)<0||(fb?(b.pinDx<fb.min||b.pinDx>SHOT.pin.fwdFront):((b.pinDx<TP.relMin||b.pinDx>TP.relMax)&&!(TP.deep&&TP.deep.on&&b.pinDx>=TP.deep.min&&b.pinDx<=TP.deep.max))))return null;
@@ -1452,7 +1505,7 @@ function tapEval(r,b,obs,goalX,walk,any){
   const j=mi+s;
   if(j<0||j>=r.baseZ.length||!manLive(r,j))continue;
   const zB=r.baseZ[j]+r.offset,d=(zB-p.z)*s;
-  if(d<TP.minD||d>TP.maxD||(s>0?r.maxOff-r.offset:r.offset+r.maxOff)<TP.room)continue;
+  if(d<TP.minD||d>TP.maxD||(!free&&(s>0?r.maxOff-r.offset:r.offset+r.maxOff)<TP.room))continue;
   const z=clamp(zB+s*TP.drift,-zl,zl),out=pinOutlet(r,p.x,z,obs,goalX,0);
   const progress=walk&&(Math.abs(p.z)-Math.abs(z)>=CA.recv.walk.centreGain||
     (out>=laneMin(r)&&out-here>=CA.recv.walk.laneGain));
@@ -1465,6 +1518,13 @@ function workTap(r,b,obs,goalX){
  const W=AIC.catch.recv.tap.work;
  if(!W||!W.on||!AIC.catch.recv.tap.on||(r.wkN|0)>=W.chain)return null;
  return tapEval(r,b,obs,goalX,false,true);
+}
+// a tap refused only for slide room toward the neighbour (the rod at its stop): the ball z to carry it out to first (catch.tap.make); null = none
+function tapRoomZ(r,b,obs,goalX,any){
+ const TP=AIC.catch.tap,pk=TP.make?tapEval(r,b,obs,goalX,false,any,true):null;
+ if(!pk)return null;
+ const room=pk.s>0?r.maxOff-r.offset:r.offset+r.maxOff,back=pk.s>0?r.offset+r.maxOff:r.maxOff-r.offset,need=TP.room+TP.make-room;
+ return room<TP.room&&back>=need?b.m.position.z-pk.s*need:null;
 }
 // once a hold: whether a stuck forward hold works the ball with taps before the walk
 function workDraw(r){
@@ -1484,6 +1544,7 @@ function tapSide(r,deep){
  r.pinOn=false;r.tapF=false;r.catFwd=!!r.tapAhead;r.tapAhead=false;   // the receiver pins it as usual (shot-ready), or under a forward leg when it rolls ahead of the rod; the pose is let go by the side phase's next frame: dropping it now would swing the boot forward through the ball
  r.target=r.offset;
  r.catPh='side';r.catMan=r.tapJ;r.catSg=r.tapS;r.catCush=false;r.catT=0;r.tapPend=true;CAS.tap++;r.tbEv=0;r.catDeep=deep;
+ r.spK=false;r.spRl=null;r.spEv=0;                                   // side.play: drawn afresh for this roll
  if(r.tapWk){r.wkN=(r.wkN|0)+1;CAS.fwdWork++;}else r.tapN=(r.tapN|0)+1;   // a work tap has its own chain (recv.tap.work.chain)
 }
 // one frame of the tap: the rod runs along the row with the ball still pinned, lets go at speed (it leaves at carryOut of the slide), brakes, and the receiving man takes it as a side catch
@@ -1626,6 +1687,127 @@ function hitStep(r,best){
   r.tapAhead=r.hAhead;CAS.hitSent++;tapSide(r,r.hDeep);
  }
 }
+// --- drag (CONFIG.ai.catch.drag) ---
+// a depth the side of a foot squares onto: the tic-tac's (ttPick)
+function dragDepth(rel){return rel>=SHOT.pin.back&&rel<=SHOT.pin.fwdFront&&hitAngle(rel)!=null;}
+// a share given as a number or by difficulty
+function dragU(v,r){return typeof v==='number'?v:v[teamDiff(r.team)];}
+// the way a ball at (x,z) is dragged along the row and the lane where it ends up: {s,z,out,mi} (z: dist plus the roll-on while the leg goes back); men[0] / men[1] push it toward -z / +z
+// the side with the better lane; with need only one whose lane opens (prep, gain); null if none
+function dragEval(r,x,z0,men,need){
+ const DG=AIC.catch.drag,gx=r.kickDir>0?F.L/2:-F.L/2,zl=F.W/2-BALL_R-1,cz=FOOT_BOX.z+BALL_R+AIC.clearMargin+DG.pad;
+ const obs=laneObs(r.team,x,gx,SWINGS.shoot.v),lane=z=>r.role==='ATT'?pinOutlet(r,x,z,obs,gx,0):fwdClr(r.team,x,z,0,SWINGS.shoot.v);
+ const min=need?Math.max(SWINGS.shoot.open+DG.prep,lane(z0)+DG.gain):-Infinity;
+ let best=null;
+ for(let s=-1;s<=1;s+=2){
+  const mi=men[s>0?1:0],z=z0+s*(DG.dist+DG.dragV*DG.rollT);
+  if(mi<0||mi>=r.baseZ.length||!manLive(r,mi)||Math.abs(z)>zl||Math.abs(z0-s*cz-r.baseZ[mi])>r.maxOff||Math.abs(z-r.baseZ[mi])>r.maxOff-SWINGS.shoot.aim.max)continue;   // room to stand off it, and to get onto it at the end
+  const out=lane(z);
+  if(out>=min&&(!best||out>best.out))best={s,z,out,mi};
+ }
+ return best;
+}
+// a held ball with no shot open may be dragged: drawn once a hold (drag.lane: only while a side opens a lane)
+function dragWant(r,b,t){
+ const CA=AIC.catch,DG=CA.drag,rel=b.pinDx;
+ if(!DG||!DG.on||DG.roles.indexOf(r.role)<0||t<DG.minHold||r.force||(r.dgCd||0)>S.time)return false;
+ if(r.angle*r.kickDir>CA.recv.fwdMin&&rel<CA.side.aheadMin||!dragDepth(rel))return false;   // flush under a forward leg it is let go only by turning up
+ if(r.dgRoll==null){const u=dragU(DG.share,r);r.dgRoll=u!=null&&rngAi(r.idx)()<u;}
+ return !!r.dgRoll&&!!(r.dgPk=dragEval(r,b.m.position.x,b.m.position.z,[b.pinMan,b.pinMan],DG.lane));
+}
+// a loose (unpinned) ball in tic-tac range with no shot open where it lies: the nearest man that can stand off it on the side it goes from drags it (drag.loose), drawn once a loose.every
+function dragLoose(r,best){
+ const CA=AIC.catch,DG=CA.drag,LO=DG&&DG.loose,rb=best.real||best,p=rb.m.position,rel=(p.x-r.x)*r.kickDir,gx=r.kickDir>0?F.L/2:-F.L/2;
+ if(!DG||!DG.on||!LO||!LO.on||DG.roles.indexOf(r.role)<0||r.force||r.pinB||(r.dgCd||0)>S.time||(r.dgLT||0)>S.time||p.y>=AIC.lowY||rb.v.length()>LO.maxV||!dragDepth(rel))return false;
+ if(pinOutlet(r,p.x,p.z,laneObs(r.team,p.x,gx,SWINGS.shoot.v),gx,0)>=SWINGS.pinShot.open)return false;   // a shot is open where it lies: that is the kick's
+ const cz=FOOT_BOX.z+BALL_R+AIC.clearMargin+DG.pad;
+ let mn=-1,mp=-1;                                                   // the men that push it toward -z / +z: the nearest on the other side of it, or a man on it (he steps off either way)
+ for(let i=0;i<r.baseZ.length;i++){
+  if(!manLive(r,i))continue;
+  const d=r.baseZ[i]+r.offset-p.z;
+  if(d<cz&&(mp<0||d>r.baseZ[mp]+r.offset-p.z))mp=i;
+  if(d>-cz&&(mn<0||d<r.baseZ[mn]+r.offset-p.z))mn=i;
+ }
+ const pk=dragEval(r,p.x,p.z,[mn,mp],LO.lane);
+ if(!pk)return false;
+ r.dgLT=S.time+LO.every;
+ if(rngAi(r.idx)()>=dragU(LO.share,r))return false;
+ r.dgPk=pk;dragStart(r,rb,true);CAS.dragLoose++;
+ return true;
+}
+function dragStart(r,b,loose){
+ const pk=r.dgPk;r.dgPk=null;
+ r.catPh='drag';r.dgPh=loose?'clear':'rest';r.dgT=0;r.catT=0;r.dgS=pk.s;r.dgMan=pk.mi;r.dgA=null;r.dgZ0=b.m.position.z;r.dgAim=null;
+ r.pinA=r.angle;r.catFwd=false;r.tapN=0;
+ if(!loose)CAS.dragHold++;                                         // a loose start is counted by dragLoose
+}
+function dragEnd(r,why,cd){r.dgCd=S.time+AIC.catch.drag.cd;catchEnd(r,cd??AIC.catch.cd,'drag:'+why);}
+// the z the man stands off the ball so the boot's corner sends it at the lane: the plain kick's aim (swings.shoot.aim)
+function dragAim(r,D,x,z){
+ const AM=SWINGS.shoot.aim,gx=r.kickDir>0?F.L/2:-F.L/2,dx=Math.max(8,Math.abs(gx-x)),acc=stAim(r,D.aim!=null?D.aim:0.6),gm=F.goalHalf*AIC.aimGoalZ;
+ let gz=0;
+ if(AIC.gapAim.gap&&r.aiIQ&&acc>=AM.minAcc){const ev=shotEval(r.team,x,z,undefined,aimCone(r));r.aimEv=ev;gz=clamp(ev.best.tz,-gm,gm);}
+ return clamp(-((gz-z)/dx)*AM.gain,-AM.max,AM.max);
+}
+// one frame of a drag (the real ball: every phase follows a contact); phases (r.dgPh): rest (a held ball: the slide stops, the ball let go at rest) -> clear (the man steps off it, away from the way it goes)
+// -> aim (the side of the foot squared on it: hitAngle) -> drag (he slides into it and pushes it along the row) -> back (the rod drops behind the ball, the leg turns back to lift) -> over (he slides onto it, the leg up) -> the plain shot from the lift
+function dragStep(r,best,D){
+ const CA=AIC.catch,DG=CA.drag,HT=CA.hit,dir=r.kickDir,dt=1/SIM.hz,rb=best.real||best,p=rb.m.position,s=r.dgS,mi=r.dgMan,rel=(p.x-r.x)*dir;
+ const cz=FOOT_BOX.z+BALL_R+AIC.clearMargin+DG.pad,gap=(p.z-(r.baseZ[mi]+r.offset))*s,sp=Math.hypot(rb.v.x,rb.v.z),lo=CA.tictac.offMin,hi=CA.tictac.offMax;
+ let why=null;
+ r.dgT+=dt;
+ if(rb.scored)why='scored';else if(p.y>AIC.lowY)why='lifted';else if(r.force)why='force';else if(r.catT>DG.abortT)why='time';
+ else if(r.dgPh==='rest'&&!r.pinB)why='lost';else if(!manLive(r,mi))why='man';else if(rel<lo||rel>hi)why='off';
+ else if((r.dgPh==='clear'||r.dgPh==='aim')&&sp>HT.bailV)why='moved';
+ if(why){dragEnd(r,why);return;}
+ r.aiMan=mi;r.pinFwd=false;
+ if(r.dgPh==='rest'){                                              // still pinned: the slide stops, then it is let go at rest
+  r.pinOn=true;r.pinPose=true;r.pinA=r.angle;r.target=r.offset;
+  if(Math.abs(r.slideV)>HT.restV&&r.dgT<HT.restT)return;
+  pinRelease(r);r.dgPh='clear';r.dgT=0;
+ }
+ r.pinOn=false;r.pinPose=true;                                     // the leg holds where it is until it is turned
+ if(r.dgPh==='clear'){
+  const o=p.z-s*cz-r.baseZ[mi];
+  if(Math.abs(o)>r.maxOff){dragEnd(r,'room');return;}
+  r.target=o;
+  if(gap<cz-HT.tolZ)return;
+  r.dgA=hitAngle(rel);
+  if(r.dgA==null){dragEnd(r,'reach');return;}
+  r.dgPh='aim';r.dgT=0;
+ }
+ if(r.dgPh==='aim'){
+  const o=clamp(p.z-s*cz-r.baseZ[mi],-r.maxOff,r.maxOff);
+  r.pinA=r.dgA*dir;r.target=o;
+  if((Math.abs(r.angle-r.pinA)>HT.tolA||Math.abs(r.angVel)>HT.tolW||Math.abs(r.offset-o)>HT.tolZ||Math.abs(r.slideV)>HT.restV)&&r.dgT<HT.aimT)return;
+  r.dgPh='drag';r.dgT=0;r.dgZ0=p.z;
+ }
+ if(r.dgPh==='drag'){                                              // a speed command that builds up over ramp: the face meets the ball softly and pushes it
+  r.pinA=r.dgA*dir;r.target=clamp(r.offset+s*DG.dragV*Math.min(1,r.dgT/DG.ramp)*dt,-r.maxOff,r.maxOff);
+  const moved=(p.z-r.dgZ0)*s;
+  if(moved<DG.dist&&gap<cz+DG.lose&&r.dgT<DG.dragT)return;
+  if(moved<DG.dist*0.5){dragEnd(r,'stuck');return;}
+  r.dgPh='back';r.dgT=0;CAS.dragOn++;
+ }
+ const up=DG.lift*dir;
+ r.pinA=DG.guard?backLimit(r,up,SHOT.pin.lerp):up;
+ if(r.dgPh==='back'){                                              // the rod slides on slower than the ball, the gap opens, the leg turns back
+  r.target=clamp(r.offset+s*Math.max(0,rb.v.z*s-DG.sep)*dt,-r.maxOff,r.maxOff);
+  if((r.angle-up)*dir>DG.upTol){if(r.dgT>DG.backT)dragEnd(r,'held',0);return;}
+  r.dgPh='over';r.dgT=0;
+ }
+ if(r.dgAim==null)r.dgAim=dragAim(r,D,p.x,p.z);
+ const pz=p.z+rb.v.z*DG.lead+r.dgAim,o=clamp(pz-r.baseZ[mi],-r.maxOff,r.maxOff);
+ if(Math.abs(pz-r.baseZ[mi]-o)>DG.alignZ){dragEnd(r,'room',0);return;}   // ended a step: the ball rolling along the row is the side catch's at once
+ r.target=o;
+ if(r.dgT>DG.overT){dragEnd(r,'shut',0);return;}
+ if(Math.abs(r.baseZ[mi]+r.offset-pz)>DG.alignZ||r.cd>0)return;
+ const shot=kickShotPlan(r,rb);
+ if(!shot||shot.ev.best.clr<Math.max(DG.open,laneMin(r)))return;
+ dragEnd(r,'shot');CAS.dragShot++;
+ plannedKick(r,'shoot',null,shot.launch,shot.ev);
+ r.cd=D.cd*stCd(r)*aiR(r,AIC.cdSlow[0],AIC.cdSlow[1]);
+}
 // a ball retrieve has pinned goes to the catch's hold (catchStep → pinPlay): one hold and one set of limits however the ball was caught
 function retrieveHold(r){
  BGS.retEnd++;BGS.retPin++;CAS.retHold++;
@@ -1707,7 +1889,7 @@ function sideAngle(rel,fwd){
 const _saR={x:0,kickDir:1,angle:0},_saP={x:0,y:0,z:0},_saN=[0,0];
 // one frame of a side catch: the men up while it rolls in, the pin pose just before it arrives; once pinned, catchStep carries on from there
 // it reads the real ball, not the delayed view: this is a reflex, and after a tap the view still shows the ball held. The pin judges the ball's speed against the rod's, so a quick ball (a tap) is cushioned: the rod runs along with it so it arrives slowly
-function sideStep(r,best){
+function sideStep(r,best,D){
  const SD=AIC.catch.side,CA=AIC.catch,TB=CA.tap.back,dir=r.kickDir,dt=1/SIM.hz,rb=best.real||best,p=rb.m.position,v=rb.v,rel=(p.x-r.x)*dir,sp=Math.abs(v.z),sg=r.catSg,deep=r.catDeep;
  const ahead=(r.baseZ[r.catMan]+r.offset-p.z)*sg;                // z left to roll before the man (negative = rolled past)
  const bv=v.z*sg,cl=bv-r.slideV*sg;                              // the ball's speed along the roll, and how fast it closes on the man
@@ -1719,6 +1901,8 @@ function sideStep(r,best){
  if(why){catchEnd(r,why==='past'||why==='slow'?0:CA.cd,'side:'+why);return;}   // rolled on or died: the next man (or retrieve) can have it at once
  r.aiMan=r.catMan;
  const tA=ahead/Math.max(cl,1);
+ if(r.spK){sideShot(r,best,rb,D,tA);return;}
+ if(sidePlay(r,best,rb,rel,ahead,cl,D))return;
  if(r.tapPend&&TB&&TB.on&&!deep&&!r.catFwd&&!r.catCush&&(r.tapN|0)<CA.tap.maxChain&&ahead-TB.contact>=TB.tMin*bv&&(r.tbEv=(r.tbEv||0)-dt)<=0){   // a tap on its way, still far enough off for the men to go down: has the receiving man's lane shut?
   r.tbEv=TB.every;
   const goalX=dir>0?F.L/2:-F.L/2;
@@ -1731,6 +1915,41 @@ function sideStep(r,best){
  const fa=footAngle(rel,r.catFwd);
  if(fa!=null&&(r.catCush||cl<=SD.pinV)&&tA<=SD.dropT){r.pinOn=true;r.pinPose=true;r.pinFwd=r.catFwd;r.pinA=fa*dir;}
  else catchUp(r);
+}
+// side.play: a tapped ball rolling to a forward leg, clear of every foot and far enough off for the leg to come down first: the receiver goes down to shoot it, or the pair works it as a tic-tac (each drawn once a roll)
+function sidePlay(r,best,rb,rel,ahead,cl,D){
+ const PL=AIC.catch.side.play,dt=1/SIM.hz,p=rb.m.position,cz=FOOT_BOX.z+BALL_R+AIC.clearMargin;
+ if(!PL||!PL.on||!r.tapPend||!r.catFwd||(r.spEv=(r.spEv||0)-dt)>0)return false;
+ r.spEv=PL.every;
+ if((ahead-cz)/Math.max(cl,1)<PL.lowT)return false;
+ for(let i=0;i<r.baseZ.length;i++)if(manLive(r,i)&&Math.abs(p.z-(r.baseZ[i]+r.offset))<cz)return false;   // a foot over it: coming down would hit it
+ if(!r.spRl){const d=teamDiff(r.team),u=rngAi(r.idx),sh=s=>typeof s==='number'?s:s[d]||0;r.spRl=[u()<sh(PL.kick),u()<sh(PL.tt)];}
+ const R=SWINGS.reach,gx=r.kickDir>0?F.L/2:-F.L/2;
+ if(r.spRl[0]&&rel>R.inFrontMin&&rel<R.inFrontMax&&pinOutlet(r,p.x,r.baseZ[r.catMan]+r.offset,laneObs(r.team,p.x,gx,SWINGS.shoot.v),gx,0)>=SWINGS.shoot.open){
+  r.spK=true;r.catCush=false;CAS.spKick++;
+  sideShot(r,best,rb,D,ahead/Math.max(cl,1));
+  return true;
+ }
+ if(r.spRl[1]&&ttRoll(r,best)){r.tapPend=false;r.catPh='tictac';CAS.spTt++;return true;}
+ return false;
+}
+// the receiver down for a tapped ball: the leg waits at play.angle, the shot swings once the boot meets it face on with the lane open; shut while there is still time to go back up, the pin takes it
+function sideShot(r,best,rb,D,tA){
+ const SD=AIC.catch.side,PL=SD.play,dt=1/SIM.hz,p=rb.m.position,gx=r.kickDir>0?F.L/2:-F.L/2;
+ r.pinOn=false;r.pinPose=true;r.pinFwd=false;r.pinA=PL.angle*r.kickDir;r.target=r.offset;
+ if(r.cd<=0&&!kickBack(r,rb)){
+  const shot=kickShotPlan(r,rb);
+  if(shot&&shot.ev.best.clr>=Math.max(SWINGS.shoot.open,laneMin(r))&&strikeOn(r,best,'shoot')){
+   r.tapPend=false;catchEnd(r,AIC.catch.cd,'side:shot');CAS.spShot++;
+   plannedKick(r,'shoot',null,shot.launch,shot.ev);
+   r.cd=D.cd*stCd(r)*aiR(r,AIC.cdSlow[0],AIC.cdSlow[1]);
+   return;
+  }
+ }
+ if(tA>SD.dropT+PL.lowT&&(r.spEv=(r.spEv||0)-dt)<=0){
+  r.spEv=PL.every;
+  if(pinOutlet(r,p.x,r.baseZ[r.catMan]+r.offset,laneObs(r.team,p.x,gx,SWINGS.shoot.v),gx,0)<SWINGS.shoot.open){r.spK=false;CAS.spBack++;}
+ }
 }
 // the men up while the ball is on its way: back and over for a pin as usual, forward and up for a forward leg (nothing of it is near a ball that rolls under the rod)
 function catchUp(r){
@@ -1798,6 +2017,7 @@ function meetStep(r,best){
 function catchPick(r,best){
  const CA=AIC.catch,dir=r.kickDir,p=best.m.position,v=best.v,rel=(p.x-r.x)*dir,vf=v.x*dir,zl=F.W/2-BALL_R,smart=!CA.iqGate||r.aiIQ;
  let ph,A,c,tAr;
+ if(dragLoose(r,best))return 'drag';                               // a loose ball in tic-tac range may be dragged along the row, the shot from the lift
  if(hitLoose(r,best))return 'hit';                                  // a ball lying between two men is knocked to the one with the lane
  if(!smart)return fetchPick(r,best)?'fetch':null;                   // the iq roll gates the rest; taking a loose ball is for every rod
  if(ttRollFirst(r,best)&&ttRoll(r,best))return 'tictac';            // a ball rolling along the row is played on as it comes, no pin first
@@ -1827,6 +2047,7 @@ function catchPick(r,best){
 // inside the re-entry lockout (catch.cd): a ball rolling along the row, or one lying still once hit.loose.cd of it has run (else the held kick, ai.kickWorth.wait, fires first)
 function catchLocked(r,best){
  const CA=AIC.catch,LS=CA.hit.loose;
+ if((r.catCd||0)<=CA.cd-(LS?.cd??CA.cd)&&dragLoose(r,best))return 'drag';
  if((r.catCd||0)<=CA.cd-(LS?.cd??CA.cd)&&hitLoose(r,best))return 'hit';
  return ttRoll(r,best)?'tictac':null;
 }
@@ -1918,9 +2139,8 @@ function wallPinStep(r,best){
  r.pinOn=true;r.pinPose=true;r.pinA=r.angle;r.aiMan=man;
  r.target=clamp(z-r.baseZ[man]-b.pinDz,-r.maxOff,r.maxOff);
  if(r.catT>FE.abortT||r.force){catchEnd(r,CA.cd,'rail:time');return;}
- if(Math.abs(r.target-r.offset)>FE.alignZ||Math.abs(r.slideV)>CA.fireV)return;
- if(r.pinFwd)aheadStart(r);
- else catchEnd(r,CA.cd,'rail:infield');
+ if(Math.abs(r.target-r.offset)>FE.alignZ||Math.abs(r.slideV)>FE.railV)return;
+ catchEnd(r,r.pinFwd?0:CA.cd,'rail:infield');   // let go infield: retrieve re-pins it from behind, fetch from above
 }
 // ahead (catPh 'ahead'): a ball held under a forward leg AHEAD of the rod is played with a swing: the rod stops, the ball is let go at rest, the man slides off its z with the leg up, the leg comes down at rest, and the man slides back onto it: the boot is behind it
 // phases (r.ahPh): rest -> side -> down -> back; the ordinary swing takes it from there (the kick path, nothing here fires)
@@ -2294,6 +2514,7 @@ function ttStep(r,best,D){
 function catchStep(r,best,D){
  const CA=AIC.catch,dir=r.kickDir,dt=1/SIM.hz,p=best.m.position,rel=(p.x-r.x)*dir,vf=best.v.x*dir,sp=best.v.length(),zl=F.W/2-BALL_R;
  r.catT+=dt;r.raise=false;r.behindFlag=false;
+ if(r.catPh==='drag'){dragStep(r,best,D);return;}
  if(r.catPh==='tictac'){ttStep(r,best,D);return;}
  if(r.catPh==='tap'){tapStep(r,best);return;}
  if(r.catPh==='flift'){fliftStep(r);return;}
@@ -2319,12 +2540,13 @@ function catchStep(r,best,D){
   if(!v&&fwd&&r.pcWalkN&&r.pcTz==null&&r.catT>=catchT(r,'holdT')){reseat(r);return;}  // the sideways setup stayed covered; look for an outlet with the boot behind the ball
   if(v===3){tapStart(r);return;}
   if(v===4){ttStart(r);return;}
+  if(v===5){dragStart(r,r.pinB,false);return;}
   if((v===1||v===2)&&fwd&&!(v===1&&r.pcSn)){reseat(r);return;}   // a shot from under a forward leg is the snake, anything else re-seats
   if(v){const f=pinFire(r,best,D,v);if(f){if(f<0)CAS.lost++;catchEnd(r,CA.cd,f<0?'gate':v===2?'passed':r.pcSn?'snake':'shot');}}
   return;
  }
  if(r.catPh==='hold'){CAS.lost++;catchEnd(r,CA.cd,'knocked');return;}
- if(r.catPh==='side'){sideStep(r,best);return;}
+ if(r.catPh==='side'){sideStep(r,best,D);return;}
  if(r.catPh==='meet'){meetStep(r,best);return;}
  if(r.catPh==='back'){backStep(r,best);return;}
  if(r.catPh==='thru'){thruStep(r,best);return;}
@@ -2337,6 +2559,7 @@ function catchStep(r,best,D){
  else if(front){if(rel<SHOT.pin.back-1)why='past';else if(vf>1&&rel>A.near)why='away';else if(sp<CA.restV&&rel>SHOT.pin.front+0.3)why='stopped';}
  else{if(rel>(r.catFwd?SHOT.pin.fwdFront:-0.5))why='past';else if(sp<CA.restV&&!(r.catFwd&&recvRest(r)&&S.time-(r.rvRestT||(r.rvRestT=S.time))<CA.recv.rest))why='slow';else if(vf<-1)why='away';}
  if(why==='stopped'&&fetchPick(r,best)){r.catPh='fetch';r.catT=0;r.ftPh=null;CAS.fetch++;CAS.stoppedFetch++;fetchStep(r,best);return;}   // it died short of the leg and lies ahead: take it from above
+ if(why==='stopped'&&dragLoose(r,best)){dragStep(r,best,D);return;}
  if(why==='stopped'&&hitLoose(r,best)){r.catPh='hit';r.catT=0;CAS.stoppedHit++;hitStep(r,best);return;}   // ...too near for that: worked from where it lies
  if(why){catchEnd(r,CA.cd,why);return;}
  const c=Math.max(2,front?-vf:vf),tAr=Math.max(0,((front?rel:-rel)-(front?0:r.catFwd?CA.recv.take.behind.stop:A.stop))/c);   // a ball from behind that has rolled under the rod to the forward foot has arrived
@@ -2761,6 +2984,7 @@ function coverZ(r,bzp,relFront,dt){
    if(S.trn&&(r.trnHidden||!S.trn.ai[r.team])){
     if(r.act==='retrieve')retrieveEnd(r,0);
     else if(r.act==='catch')catchEnd(r,0);
+    else if(r.act==='wall')wallPopEnd(r,0);
     r.act=null;r.aimEv=null;r.target=r.offset;
     if(!r.trnHidden&&S.trn.lift&&S.trn.lift[r.team])rodHoldRaise(r);
     else{r.raise=false;r.behindFlag=false;}
@@ -2769,7 +2993,7 @@ function coverZ(r,bzp,relFront,dt){
    r.aimEv=null;                          // cleared each frame; set only while gap-aiming (debug + hold read it)
    // how many men are still on the pitch (a cannonball can remove them); none = out of the aim/kick logic
    let liveN=0;for(let i=0;i<r.baseZ.length;i++)if(manLive(r,i))liveN++;
-   if(!liveN){if(r.act==='retrieve')retrieveEnd(r,0);else if(r.act==='catch')catchEnd(r,0);r.raise=false;r.behindFlag=false;r.act=null;continue;}
+   if(!liveN){if(r.act==='retrieve')retrieveEnd(r,0);else if(r.act==='catch')catchEnd(r,0);else if(r.act==='wall')wallPopEnd(r,0);r.raise=false;r.behindFlag=false;r.act=null;continue;}
    // --- post-kick hold-evade (CONFIG.ai.heldFwd) ---
    // after a kick a slow ball in the drop-sweep window keeps the rod forward and slides the men away; re-aim and re-kick are suppressed until it leaves
    const HF=AIC.heldFwd;
@@ -2803,6 +3027,7 @@ function coverZ(r,bzp,relFront,dt){
     else if(r.act==='catch')catchEnd(r,0);
     else if(r.act==='run')runEnd(r,'benched');
     else if(r.act==='recv')recvEnd(r,'benched');
+    else if(r.act==='wall')wallPopEnd(r,0);
     // lane-holding means don't aim/kick; raise stays live on the bench or a rod fresh off a serve sits in the ball's path
     rodHoldRaise(r);
     continue;
@@ -2912,6 +3137,13 @@ function coverZ(r,bzp,relFront,dt){
    r.aiMan=-1;                              // free the man-index hysteresis for the re-pick on handover
    if(dbgLogRod===r)dbgRod(r,'ACT:lane','rel='+relReal.toFixed(1)+' appr='+approach.toFixed(1)+' tgt='+r.target.toFixed(1)+' blk='+(blocked?1:0)+' lift='+(r.raise?1:0));
    continue;                                // we own target + man: no re-aim, no kick
+  }
+  // --- wall pop (CONFIG.ai.wallPop) ---
+  // owns target, man and pose while it runs
+  if(r.act==='wall'){wallPopStep(r,best);if(r.act==='wall')continue;}
+  else if(AIC.wallPop.on&&!r.act&&r.kickT<0&&!r.pinB&&S.time>=(r.wpUntil||0)){
+   const wm=wallPopMan(r,best.real||best);
+   if(wm>=0){r.act='wall';r.actT=0;r.wpPh='off';r.wpT=0;r.wpMan=wm;r.wpT0=S.time;wallPopStep(r,best);if(r.act==='wall')continue;}
   }
   // --- catch (CONFIG.ai.catch) ---
   // a ball running at the rod from upfield or from the rod behind: pin it, carry it to a way forward, play it; owns r.target, the pose and the man

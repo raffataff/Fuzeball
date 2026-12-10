@@ -1074,15 +1074,105 @@ def paint_wall(th, r, y, width, height, reg, tilt=0):
             yy = y + dx * math.sin(a) + dy * math.cos(a)
             PNT['V'].append(g2b(*polar(r_in(yy) - 0.8 if r is None else r, t, yy))); PNT['UV'].append(paint_uv(reg, k / n, v))
     for k in range(n): PNT['F'].append((o + 2*k, o + 2*k + 1, o + 2*k + 3, o + 2*k + 2))
-GLV, GLF = [], []                                                   # thin glass shells, joined to the window glass mesh
-def tumbler(M, liquid=None):
-    """A tapered tumbler: glass shell (the window material), the drink glowing inside."""
-    for V_, F_, _ in p_lathe([[(0, 0), (2.0, 0), (2.9, 7.6), (2.65, 7.6), (2.1, 0.8), (0, 0.8)]], 12):
-        o = len(GLV); GLV.extend(M @ v for v in V_); GLF.extend(tuple(o + i for i in f) for f in F_)
-    if liquid: put(liquid, M, p_lathe([[(0, 0.9), (2.08, 0.9), (2.58, 5.8), (0, 5.8)]], 12))
-def bottle(M, mat, h=22.0, r=2.6):
-    put(mat, M, p_lathe([[(0, 0), (r, 0), (r + 0.12, 0.5), (r + 0.12, h * 0.55), (r * 0.78, h * 0.7), (r * 0.34, h * 0.82), (r * 0.34, h * 0.95), (r * 0.44, h), (0, h)]], 8))
-    if mat != 'bottle': put('vinyl', M @ loc(0, 0, h * 0.3), p_cyl(r + 0.2, h * 0.24, 8)); put('brass', M @ loc(0, 0, h + 0.2), p_cyl(r * 0.5, 0.9, 8))
+GLV, GLF = [], []                                                   # extra window-glass shells (none at the moment)
+# ---- glassware: real glass shells (one alpha-blended 'barglass' mesh, tinted from a palette by UV) with the drink inside --
+BG = {'V': [], 'F': [], 'S': [], 'UV': []}
+BG_TINT = {'clear': 0, 'amber': 1, 'green': 2, 'ice': 3}            # palette columns; the top row is the thick glass (rims, feet, necks)
+def bg_put(M, parts, tint, thick=False):
+    uv = ((BG_TINT[tint] + 0.5) / 4, 0.75 if thick else 0.25)
+    for V_, F_, sm in parts:
+        o = len(BG['V']); BG['V'].extend(M @ v for v in V_); BG['UV'].extend([uv] * len(V_))
+        BG['F'].extend(tuple(o + i for i in f) for f in F_); BG['S'].extend([True] * len(F_))
+def r_at(prof, z):
+    """Radius of a profile [(r, z), ...] (any order) at height z."""
+    pts = sorted((p for p in prof if p[0] > 0), key=lambda p: p[1])
+    if z <= pts[0][1]: return pts[0][0]
+    for (r0, z0), (r1, z1) in zip(pts[:-1], pts[1:]):
+        if z0 <= z <= z1: return r0 + (r1 - r0) * (z - z0) / max(z1 - z0, 1e-6)
+    return pts[-1][0]
+def fill(M, wall, z0, z1, mat, inset=0.06, seg=24, meniscus=0.12, dome=0.0):
+    """A liquid (or foam) body inside a wall profile from z0 to z1: a flat or domed top that climbs the glass a little."""
+    zs = [z0] + sorted(p[1] for p in wall if z0 < p[1] < z1) + [z1]
+    prof = [(0, z0)] + [(max(0.2, r_at(wall, z) - inset), z) for z in zs]
+    rt = prof[-1][0]
+    if dome: prof += [(rt * 0.75, z1 + dome * 0.6), (rt * 0.4, z1 + dome * 0.92), (0, z1 + dome)]
+    elif meniscus > 0: prof += [(rt, z1 + meniscus), (max(0.1, rt - 0.45), z1), (0, z1)]
+    else: prof += [(0, z1)]
+    put(mat, M, p_lathe([prof], seg))
+def vessel(M, out, inn, tint='clear', foot_n=3, seg=24):
+    """A glass with real thickness: out runs from the bottom centre up to the outer rim, inn from the inner rim down to the inner floor centre.
+    The foot (the first foot_n points of out), the rim and the inner floor read as thick glass."""
+    (ro, zo), (ri, zi) = out[-1], inn[0]
+    rim = [out[-1], ((ro + ri) / 2, max(zo, zi) + 0.09), inn[0]]
+    bg_put(M, p_lathe([out[:foot_n]], seg), tint, True)
+    bg_put(M, p_lathe([out[foot_n - 1:]], seg), tint)
+    bg_put(M, p_lathe([rim], seg), tint, True)
+    bg_put(M, p_lathe([inn[:-1]], seg), tint)
+    bg_put(M, p_lathe([inn[-2:]], seg), tint, True)
+GLASSES = {   # outer profile, inner profile, foot points, inner floor height
+    'rocks':    ([(0, 0), (3.3, 0), (3.5, 0.3), (3.95, 8.75)], [(3.72, 8.75), (3.32, 1.6), (3.0, 1.35), (0, 1.35)], 3),
+    'highball': ([(0, 0), (2.7, 0), (2.9, 0.3), (3.15, 14.5)], [(2.95, 14.5), (2.72, 1.3), (2.4, 1.1), (0, 1.1)], 3),
+    'pint':     ([(0, 0), (2.5, 0), (2.7, 0.3), (3.45, 10.5), (3.85, 12.3), (3.75, 15.0)], [(3.55, 15.0), (3.65, 12.3), (3.25, 10.5), (2.5, 0.9), (2.2, 0.7), (0, 0.7)], 3),
+    'coupe':    ([(0, 0), (3.3, 0), (3.35, 0.25), (2.4, 0.45), (0.55, 1.0), (0.32, 2.2), (0.32, 8.0), (0.7, 8.8), (2.6, 9.6), (4.4, 11.0), (5.1, 12.6)],
+                 [(4.92, 12.6), (4.25, 11.15), (2.5, 9.85), (0.6, 9.15), (0, 9.1)], 8),
+}
+def glass(M, kind, drink=None, level=0.6, ice=0, straw=None, foam=0.0, upside_down=False):
+    """A glass from GLASSES; drink fills `level` of the inside; ice cubes float at the top; a straw leans on the rim."""
+    out, inn, fn = GLASSES[kind]; h = out[-1][1]
+    if upside_down: M = M @ loc(0, 0, h + 0.09) @ rotx(180)
+    vessel(M, out, inn, 'clear', fn)
+    if not drink: return
+    zf = inn[-1][1]; z1 = zf + (h - zf) * level
+    fill(M, inn, zf + 0.03, z1, drink)
+    if foam: fill(M, inn, z1, z1 + foam, 'foam', dome=0.5)
+    for k in range(ice):
+        a = SRNG.uniform(0, 360); rr = r_at(inn, z1) * 0.38
+        put_ice = M @ loc(rr * math.cos(math.radians(a + 140 * k)), rr * math.sin(math.radians(a + 140 * k)), z1 - 0.7 - 1.9 * (k // 2)) @ rotz(float(a)) @ rotx(float(SRNG.uniform(-14, 14)))
+        bg_put(put_ice, p_rbox(2.2, 2.2, 2.0, 0.45, 1), 'ice', True)
+    if straw:
+        rs = r_at(inn, h) - 0.5
+        put(straw, M, p_tube([Vector((rs * 0.15, 0.3, zf + 0.6)), Vector((rs - 0.1, 0.6, h - 0.2)), Vector((rs + 1.3, 0.9, h + 3.8))], 0.28, 8, True))
+
+def bottle_shape(kind):
+    """(outer profile bottom-up, where the neck starts, label z0, z1). Shoulders are eased curves."""
+    def shoulder(R, z0, rn, z1, n=7): return [(rn + (R - rn) * (0.5 + 0.5 * math.cos(math.pi * t)), z0 + (z1 - z0) * t) for t in (k / n for k in range(1, n + 1))]
+    if kind == 'wine':
+        R = 3.7; body = [(0, 0), (R - 0.45, 0), (R, 0.45), (R, 18.5)] + shoulder(R, 18.5, 1.35, 23.8) + [(1.35, 28.6), (1.62, 28.8), (1.62, 29.6), (1.42, 30.0), (0, 30.0)]
+        return body, 23.8, 5.5, 13.5
+    if kind == 'beer':
+        R = 3.0; body = [(0, 0), (R - 0.4, 0), (R, 0.4), (R, 11.5)] + shoulder(R, 11.5, 1.2, 18.5, 8) + [(1.25, 21.8), (1.48, 22.0), (1.48, 22.5), (1.25, 22.8), (0, 22.8)]
+        return body, 18.5, 3.8, 9.8
+    R = 4.3; body = [(0, 0), (R - 0.6, 0), (R, 0.6), (R, 12.6)] + shoulder(R, 12.6, 1.6, 16.6, 6) + [(1.6, 19.6), (1.85, 19.8), (1.85, 20.4), (1.6, 20.6), (0, 20.6)]
+    return body, 16.6, 3.2, 10.8
+def p_band(prof, z0, z1, a0, a1, off=0.05, seg=18, nz=4):
+    """A label: part of a ring hugging a profile, facing out."""
+    V, F = [], []
+    for i in range(nz + 1):
+        z = z0 + (z1 - z0) * i / nz; r = r_at(prof, z) + off
+        for k in range(seg + 1): a = math.radians(a0 + (a1 - a0) * k / seg); V.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+    for i in range(nz):
+        for k in range(seg): p = i * (seg + 1) + k; q = p + seg + 1; F.append((p, p + 1, q + 1, q))
+    return [(V, F, True)]
+def bottle(M, kind, tint, drink, level, label='vinyl', accent='red', cap='brass'):
+    """A glass bottle (palette tint), the drink inside to `level` of the body, a wrap-around label with an accent stripe, and its closure."""
+    prof, zn, l0, l1 = bottle_shape(kind); H = prof[-1][1]; R = prof[2][0]
+    bg_put(M, p_lathe([prof[:3]], 24), tint, True)
+    k_n = next(i for i, p in enumerate(prof) if p[1] >= zn)
+    bg_put(M, p_lathe([prof[2:k_n + 1]], 24), tint)
+    bg_put(M, p_lathe([prof[k_n:]], 24), tint, True)
+    if drink: fill(M, prof, 0.7, 0.7 + (zn - 0.7) * level, drink, inset=0.32, meniscus=0.0)
+    a = 90 + float(SRNG.uniform(-25, 25))                            # labels face the room
+    put(label, M, p_band(prof, l0, l1, a - 115, a + 115))
+    put(accent, M, p_band(prof, l1 - (l1 - l0) * 0.32, l1 - (l1 - l0) * 0.22, a - 115.5, a + 115.5, off=0.09, nz=1))
+    if kind == 'wine':                                               # foil capsule over the neck
+        put(accent, M, p_lathe([[(1.41, 25.4), (1.41, 28.5), (1.69, 28.75), (1.69, 29.7), (1.48, 30.08), (0, 30.08)]], 20))
+        put(label, M, p_band(prof, 21.2, 22.6, a - 70, a + 70, off=0.06, nz=2))
+    elif kind == 'beer':                                             # a crown cap and a neck label
+        put(cap, M, p_lathe([[(1.56, H - 0.55), (1.6, H - 0.1), (1.3, H + 0.12), (0, H + 0.15)]], 16))
+        put(label, M, p_band(prof, 17.0, 19.4, a - 80, a + 80, off=0.06, nz=3))
+    else:                                                            # a corked stopper
+        put('wood', M, p_lathe([[(1.38, H - 0.4), (1.38, H + 0.7), (2.05, H + 0.75), (2.1, H + 2.3), (1.9, H + 2.6), (0, H + 2.6)]], 16))
+        put(cap, M, p_lathe([[(1.95, H + 1.0), (2.16, H + 1.0), (2.16, H + 1.5), (1.95, H + 1.5)]], 16))
 
 # ---- the bar --------------------------------------------------------------------------------------
 sec('bar')
@@ -1154,12 +1244,21 @@ put('steel', Mt @ loc(0, 3.5, 0), p_rbox(20, 5.4, 4.4, 1.3, 1, cz=21.0))
 for dx, hm in ((-6.5, 'red'), (0, 'seatteal'), (6.5, 'mustard')):
     put('steel', Mt @ loc(dx, 0.4, 0), p_tube([Vector((0, 0.7, 21.0)), Vector((0, -1.4, 19.6)), Vector((0, -1.6, 17.6))], 0.55, 6, True, 3))
     put(hm, Mt @ loc(dx, 3.5, 23.2) @ rotx(-10), p_cyl(0.85, 9.0, 8, cz=4.5)); put(hm, Mt @ loc(dx, 3.0, 32.6), p_sphere(1.5, 8, 5))
-for th, off, mat, hh, rr in ((-123.5, 19.0, 'glassB', 23.0, 2.6), (-121.4, 21.5, 'glassB', 19.0, 2.4), (-119.5, 18.5, 'glassB', 26.0, 2.2), (-116.8, 21.0, 'drinkT', 20.0, 2.8), (-114.6, 18.0, 'glassB', 24.0, 2.3)):
-    bottle(bar_at(th, off), mat, hh, rr)
+for th, off, kind, tint, drink, level, label, accent in (
+        (-120.2, 23.0, 'wine', 'green', 'wine', 0.8, 'vinyl', 'red'),
+        (-118.9, 15.5, 'beer', 'amber', 'liquor', 0.9, 'caution', 'red'),
+        (-117.0, 21.5, 'liquor', 'amber', 'liquor', 0.55, 'vinyl', 'dark'),
+        (-114.9, 15.0, 'liquor', 'clear', 'drinkT', 0.7, 'vinyl', 'teal'),
+        (-113.1, 22.5, 'wine', 'amber', 'liquor', 0.35, 'teal', 'caution')):
+    bottle(bar_at(th, off) @ rotz(float(SRNG.uniform(-20, 20))), kind, tint, drink, level, label, accent)
 Mg = bar_at(-152, 12.0)
 put('steel', Mg, p_rbox(30, 18, 1.2, 0.5, 1, cz=0.6)); put('dark', Mg @ loc(0, 0, 1.25), p_box(26, 14, 0.2, 0))
-for dx, dy in ((-9, -4), (-3, 4), (4, -3), (10, 3)): tumbler(Mg @ loc(dx, dy, 1.3) @ rotz(float(SRNG.uniform(0, 360))), 'drinkA' if (dx, dy) == (10, 3) else None)
-tumbler(bar_at(-162, 9.0) @ loc(0, 0, 0.3), 'drinkT'); put('vinyl', bar_at(-162, 9.0) @ loc(0, 0, 0.15), p_cyl(4.1, 0.3, 14))
+glass(Mg @ loc(-10, -3.4, 1.35), 'rocks', upside_down=True)            # clean glasses drying upside down on the mat
+glass(Mg @ loc(-2.4, 3.6, 1.35), 'rocks', upside_down=True)
+glass(Mg @ loc(4.6, -3.6, 1.35), 'highball')
+glass(Mg @ loc(10.2, 3.2, 1.35), 'pint', 'drinkA', 0.62, foam=1.1)    # a half-finished pint
+put('vinyl', bar_at(-162, 9.0) @ loc(0, 0, 0.15), p_cyl(4.1, 0.3, 24))
+glass(bar_at(-162, 9.0) @ loc(0, 0, 0.3), 'coupe', 'drinkT', 0.75)
 Mr = bar_at(-106, 13.0, -106 + 180 + 12)
 put('dark', Mr, p_rbox(25, 20, 12, 1.2, 1, cz=6)); put('dark', Mr @ loc(0, -5.5, 14.5) @ rotx(-28), p_rbox(21, 3.2, 12, 0.9, 1))
 put('tealglow', Mr @ loc(0, -7.1, 14.7) @ rotx(-28), p_box(14, 0.3, 7.2, 0)); put('vinyl', Mr @ loc(0, -7.4, 6.0) @ rotx(-6), p_box(17, 5.5, 0.7, 0.2))
@@ -1299,19 +1398,24 @@ for lx, lz in LEGS:
 
 sec('lounge')
 # ---- the lounge under the window bay, and what a venue accumulates ------------------------------------------------
-def ctable(th, r, top=74.0):
-    """A high-top bistro table with a cast base, a worn wooden top in a brass band and what is left of two drinks."""
+def ctable(th, r, top=74.0, drinks=()):
+    """A high-top bistro table with a cast base, a worn wooden top in a brass band and what is left of two drinks.
+    The column runs up into a flared neck and a mounting plate screwed to the underside of the top (no gap)."""
     M = at_polar(th, r, FL, th)
     put('steel', M, p_lathe([[(14.5, 0.0), (14.9, 0.6), (14.9, 1.3), (13.0, 2.2), (8.0, 3.8), (3.6, 7.4), (2.9, 10.5)]], 16))
-    put('steel', M, p_cyl(2.3, top - 14.0, 12, cz=9.0 + (top - 14.0) / 2)); put('steel', M, p_cyl(3.2, 1.8, 14, cz=top * 0.45))
-    put('steel', M, p_cyl(7.0, 1.0, 16, cz=top - 3.2))
-    put('wood', M, p_lathe([[(0, top - 2.6), (18.9, top - 2.6), (20.0, top - 1.8), (20.2, top - 0.6), (19.6, top), (0, top)]], 24))
-    put('brass', M, p_lathe([[(20.3, top - 1.9), (20.55, top - 1.7), (20.55, top - 0.5), (20.3, top - 0.3)]], 24))
-    for dx, dy, liq in ((5.5, -4.0, 'drinkA'), (-7.0, 3.5, 'drinkT')):
-        put('vinyl', M @ loc(dx, dy, top + 0.15), p_cyl(4.1, 0.3, 16)); tumbler(M @ loc(dx, dy, top + 0.3) @ rotz(float(SRNG.uniform(0, 360))), liq)
-    for dx in (-1.2, 1.2): put('steel', M @ loc(dx, 9.5, top + 1.9), p_cyl(0.85, 3.8, 8)); put('dark', M @ loc(dx, 9.5, top + 3.9), p_cyl(0.9, 0.5, 8))
-ctable(-72, 150.0)
-ctable(-36, 162.0)
+    put('steel', M, p_cyl(2.3, top - 15.0, 16, cz=9.0 + (top - 15.0) / 2, caps=False)); put('steel', M, p_cyl(3.2, 1.8, 16, cz=top * 0.45))
+    put('steel', M, p_lathe([[(2.3, top - 6.5), (2.6, top - 5.2), (3.6, top - 4.2), (4.6, top - 3.7)]], 16))      # flared neck into the plate
+    put('steel', M, p_cyl(7.0, 1.1, 20, cz=top - 3.15))                                                         # plate: top - 3.7 .. top - 2.6, flush with the top
+    for k in range(4): put('dark', M @ rotz(45 + 90 * k) @ loc(5.6, 0, top - 3.75), p_cyl(0.45, 0.3, 6))           # its screws
+    put('wood', M, p_lathe([[(0, top - 2.6), (18.9, top - 2.6), (20.0, top - 1.8), (20.2, top - 0.6), (19.6, top), (0, top)]], 32))
+    put('brass', M, p_lathe([[(20.3, top - 1.9), (20.55, top - 1.7), (20.55, top - 0.5), (20.3, top - 0.3)]], 32))
+    for dx, dy, fn in drinks:
+        put('vinyl', M @ loc(dx, dy, top + 0.15), p_cyl(4.1, 0.3, 24)); fn(M @ loc(dx, dy, top + 0.3) @ rotz(float(SRNG.uniform(0, 360))))
+    for dx in (-1.2, 1.2): put('steel', M @ loc(dx, 9.5, top + 1.9), p_cyl(0.85, 3.8, 12)); put('dark', M @ loc(dx, 9.5, top + 3.9), p_cyl(0.9, 0.5, 12))
+ctable(-72, 150.0, drinks=((5.5, -4.0, lambda M: glass(M, 'highball', 'drinkA', 0.72, ice=3, straw='red')),
+                           (-7.0, 3.5, lambda M: glass(M, 'coupe', 'drinkT', 0.7))))
+ctable(-36, 162.0, drinks=((5.5, -4.0, lambda M: glass(M, 'rocks', 'liquor', 0.4, ice=2)),
+                           (-7.0, 3.5, lambda M: bottle(M, 'beer', 'amber', 'liquor', 0.3, 'caution', 'red'))))
 # a bin by the hatch, crates by the bay, a mat, a wet-floor sign
 Mn = at_polar(13, 183.0, FL)
 put('dark', Mn @ loc(0, 0, 13), p_cyl(8.2, 26, 18)); put('steel', Mn @ loc(0, 0, 26.6), p_cyl(8.8, 2.4, 18)); put('steel', Mn @ loc(0, 0, 29), p_torus(3.4, 0.7, 14, 5))
@@ -1421,6 +1525,15 @@ MATS = {
     'paint': paint_mat('saucer_paint', im_pt),
 }
 MATS['glass'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.06
+# bar glassware palette: columns clear / amber / green / ice; bottom row the thin body, top row thick glass (rims, feet, necks)
+_bgc = [(0x2c, 0xe0e9eb, 0.22, 0.5), (0, 0x8c4a14, 0.62, 0.86), (0, 0x24552a, 0.62, 0.86), (0, 0xdcf0f8, 0.40, 0.62)]
+bg_rgb = np.zeros((16, 64, 3)); bg_a = np.zeros((16, 64))
+for i, (_, h_, ab, at) in enumerate(_bgc):
+    bg_rgb[8:, i * 16:(i + 1) * 16] = hx(h_); bg_rgb[:8, i * 16:(i + 1) * 16] = hx(h_) * (0.95 if i in (0, 3) else 0.72)
+    bg_a[8:, i * 16:(i + 1) * 16] = ab; bg_a[:8, i * 16:(i + 1) * 16] = at
+im_bg = new_img('saucer_barglass', 64, 16, alpha=True); np_img(im_bg, bg_rgb, bg_a); IMGS.append(im_bg)
+MATS['barglass'] = tex_mat('saucer_barglass', im_bg, None, None, alpha_img=True)
+MATS['barglass'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.04
 FLAT = {   # name: (hex, metal, rough, emissive hex, strength, surface kind); with a kind, metal and rough scale the set's ORM (painted and wood ones carry their own colour)
     'ceil':   (0x294a52, 1.0, 1.0, None, 1, 'paint'),
     'steel':  (0xc3ccd1, 1.0, 1.0, None, 1, 'steel'),
@@ -1429,9 +1542,11 @@ FLAT = {   # name: (hex, metal, rough, emissive hex, strength, surface kind); wi
     'teal':   (0x2a6670, 1.0, 0.85, None, 1, 'paint'),
     'vinyl':  (0xd6c9a8, 1.0, 0.55, None, 1, 'plastic'),
     'seatteal': (0x2c7a82, 1.0, 0.85, None, 1, 'leather'),
-    'glassB': (0x7a4416, 0.0, 0.12, None, 1, None),
-    'drinkA': (0x8a4a10, 0.0, 0.2, 0xff9a2a, 1.7, None),
-    'drinkT': (0x15564e, 0.0, 0.2, 0x3ef0d0, 1.9, None),
+    'drinkA': (0x8a4a10, 0.0, 0.1, 0xe8822a, 0.9, None),       # glowing alien drinks, kept low so they read as liquid, not lamps
+    'drinkT': (0x15564e, 0.0, 0.1, 0x3ad8bc, 1.0, None),
+    'liquor': (0x5a2508, 0.0, 0.06, None, 1, None),
+    'wine':   (0x3c0a14, 0.0, 0.06, None, 1, None),
+    'foam':   (0xeadfc4, 0.0, 0.85, None, 1, None),
     'brass':  (0xd9a24a, 1.0, 1.0, None, 1, 'brass'),
     'copper': (0xb8622a, 1.0, 1.0, None, 1, 'brass'),
     'rubber': (0x0d0e10, 1.0, 1.0, None, 1, 'plastic'),
@@ -1441,7 +1556,6 @@ FLAT = {   # name: (hex, metal, rough, emissive hex, strength, surface kind); wi
     'tealglow': (0x7ff5dc, 0.0, 0.5, 0x4fe8cc, 7.0, None),
     'ledg':   (0x7dff9a, 0.0, 0.5, 0x4dff8a, 8.0, None),
     'ledr':   (0xff6a4a, 0.0, 0.5, 0xff4a2a, 8.0, None),
-    'bottle': (0x7a4a14, 0.0, 0.2, 0xc9791f, 1.2, None),
     'gold':   (0xe8b24a, 1.0, 0.8, None, 1, 'steel'),
     'red':    (0xb3261e, 1.0, 0.8, None, 1, 'paint'),
     'mustard': (0x9b5929, 1.0, 1.0, None, 1, 'leather'),
@@ -1567,6 +1681,7 @@ for tc in PORTHOLES:
     for k in range(32): F.append((o, o + 1 + (k + 1) % 32, o + 1 + k))
 o = len(V); V.extend(GLV); F.extend(tuple(o + i for i in f) for f in GLF); UVV.extend([(0.45, 0.5)] * len(GLV))
 make_mesh('glass', V, F, [True] * len(F), MATS['glass'], [UVV[vi] for f in F for vi in f])
+if BG['F']: make_mesh('barglass', BG['V'], BG['F'], BG['S'], MATS['barglass'], [BG['UV'][vi] for f in BG['F'] for vi in f])
 if PNT['F']: make_mesh('paint', PNT['V'], PNT['F'], [False] * len(PNT['F']), MATS['paint'], [PNT['UV'][vi] for f in PNT['F'] for vi in f])
 if GLW['F']: make_mesh('glow', GLW['V'], GLW['F'], [False] * len(GLW['F']), MATS['glow'], [GLW['UV'][vi] for f in GLW['F'] for vi in f])
 
@@ -1830,7 +1945,7 @@ def bake_floor_light(bvh, rays):
 
 def bake_light():
     from mathutils.bvhtree import BVHTree
-    t0 = time.time(); skip = {'saucer_glass', 'saucer_glow', 'saucer_paint'} | {'saucer_' + n for n in PROC_SKIP}
+    t0 = time.time(); skip = {'saucer_glass', 'saucer_barglass', 'saucer_glow', 'saucer_paint'} | {'saucer_' + n for n in PROC_SKIP}
     occ = [o for o in OBJS if o.data.materials[0].name not in skip]
     bpy.context.view_layer.update()
     V, P = [], []

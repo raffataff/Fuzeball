@@ -95,6 +95,38 @@ function footBoxD(r,p,mz,dn){
  return d;
 }
 const _fbC=[0,0];
+// --- wall pinch (CONFIG.kick.wallPinch) ---
+// a ball against a side wall is an obstacle: a foot slides no deeper than touching it, and the slide it stops squeezes the ball out along x, away from the box's centre
+function wallPinch(r,o0,o1,dt){
+ const P=KICK.wallPinch;
+ if(!P||!P.on||ARENA_ON||o1===o0||r.trnHidden)return o1;
+ const s=o1<o0?-1:1,zl=F.W/2-BALL_R,R=BALL_R*FOOT_BOX_REACH+0.01,c=Math.abs(o1-o0)/dt;
+ const sa=Math.sin(r.angle),ca=Math.cos(r.angle),offy=FOOT_BOX_OFF.y*r.kickDir;
+ const bcx=r.x+sa*ARM*FOOT_T+FOOT_BOX_OFF.x*sa+offy*ca,bcy=ROD_H-ca*ARM*FOOT_T-FOOT_BOX_OFF.x*ca+offy*sa;
+ for(const b of S.balls){
+  if(b.scored||b.outWall||b.pinR)continue;
+  const p=b.m.position;
+  if(p.z*s<zl-P.tol||p.y>=WALL_H+BALL_R||Math.abs(p.x-r.x)>ARM+BALL_R+2)continue;
+  const dxw=p.x-bcx,dyw=p.y-bcy,lx=dxw*sa-dyw*ca,ly=dxw*ca+dyw*sa,fc=footClamp(lx,ly,r.kickDir||1,_fbC),dxy=Math.hypot(lx-fc[0],ly-fc[1]);
+  if(dxy>=R)continue;
+  const reach=FOOT_BOX.z+Math.sqrt(R*R-dxy*dxy);   // ball centre to man centre along z where the face touches it
+  for(let i=0;i<r.baseZ.length;i++){
+   if(r.removedUntil[i]&&r.removedUntil[i]>S.time)continue;
+   const lim=p.z-s*reach-r.baseZ[i];
+   if((o1-lim)*s<=0)continue;
+   o1=(o0-lim)*s>0?o0:lim;                          // already overlapping (a stale press): no deeper
+   if(c<P.minV)continue;
+   const sx=Math.abs(dxw)>1e-3?Math.sign(dxw):-r.kickDir,v=Math.min(P.max,P.k*c);
+   if(b.v.x*sx<v)b.v.x=sx*v;
+   if(p.y<BALL_R+0.1&&b.v.y<v*P.up)b.v.y=v*P.up;
+   if(b.v.z*s>0)b.v.z=0;
+   if(v>KICK.sndFrom)Au.kick(v,b.t.audio?.kick,b);
+   momContact(b,r);msContact(b,r);S.lastTouch=r.team;b.tchT=S.time;b.tchTm=r.team;
+   if(S.trial)trialTouch(r);
+  }
+ }
+ return o1;
+}
 // the ball is under this man when the sole or its rail-side edge touches from above
 const PIN_DN=[0,0];
 // The rail supports an off-centre pin where the foot can still press from above.
@@ -319,11 +351,9 @@ function stepBall(b,h){
  }
  if(!b.scored&&(!ARENA_ON||p.x!==x||p.y!==y||p.z!==z))staticClamp(b);
  if(!b.scored&&(p.y<-8||Math.abs(p.x)>F.L/2+F.goalDepth+8||Math.abs(p.z)>F.W/2+10)){outOfBounds(b);return;}
- // hard clamp at maxV, except a ball a charged shot sent past it (capSpeed sets b.over); it only ratchets down
+ // hard clamp at maxV
  const mv=b.t.maxV,sp2=v.x*v.x+v.y*v.y+v.z*v.z;
- let lim=mv;
- if(b.over>mv){const sp=Math.sqrt(sp2);b.over=Math.min(b.over,Math.max(sp,mv));if(b.over>mv)lim=b.over;else b.over=0;}
- if(sp2>lim*lim){const k=lim/Math.sqrt(sp2);v.multiplyScalar(k);}
+ if(sp2>mv*mv){const k=mv/Math.sqrt(sp2);v.multiplyScalar(k);}
 }
 // Keep the correction limit for the whole tick as a strike leaves the rail.
 function ballNearRail(p){
@@ -412,19 +442,13 @@ function capSpeed(b,r,sweet,in2){
  if(!C.on)return true;
  const v=b.v,sp2=v.x*v.x+v.y*v.y+v.z*v.z,lo=b.t.maxV*C.min*C.knee;
  if(sp2<=lo*lo)return true;         // under the lowest knee any contact could have: skips the stat reads on passive touches
- let f=C.base+C.str*stCapFrac(r),mx=C.max;
+ const sf=stCapFrac(r);let f=C.base+(sf<0?C.strLow:C.str)*sf;
  if(sweet)f+=C.sweet;
- if(r.shotOn)f+=C.shot*(r.shotPow-1);   // the swing's own power trim: a pass lowers the ceiling, a shot or a timed charge raises it
+ if(r.shotOn)f+=C.shot*(r.shotPow-1);   // the swing's own power trim: a pass lowers the ceiling, a shot raises it
  if(r.kickStyle)f+=kickStyleCfg(r).cap||0;   // the swing's own ceiling (pin shot, snake): every contact of the swing, not just the first (which spends the trim)
-  // a charge beats the cap: raises the ceiling and the most any ceiling may be
- const w=(r.shotOn&&r.shotOver>0)?r.shotOver:0;
- if(w>0){f+=(C.charge||0)*w;mx+=(C.chargeTop||0)*w;}
  if(S.eff[r.team].boost>S.time&&boostSwing(r))f+=C.boost;
- // ...and for the whole swing: later contacts of the swing keep the charged ceiling (r.swF / r.swMx, cleared by kickRod)
- if(w>0){r.swF=f;r.swMx=mx;}
- else if(r.kickT>=0&&r.swOver>0&&r.swF>0){if(r.swF>f)f=r.swF;if(r.swMx>mx)mx=r.swMx;}
- const cap=b.t.maxV*clamp(f,C.min,mx),knee=cap*C.knee;
- if(cap>b.t.maxV&&(w>0||(r.kickT>=0&&r.swOver>0)))b.over=Math.max(b.over||0,cap);   // stepBall's maxV clamp lets this ball keep it (and ratchets it down)
+ if(b.fz>=1&&b.t.charge)f+=b.t.charge.cap;   // a fireball alight
+ const cap=b.t.maxV*clamp(f,C.min,C.max),knee=cap*C.knee;
  if(sp2<=knee*knee)return true;
  const sp=Math.sqrt(sp2),span=cap-knee;
  let out=knee+span*(1-Math.exp(-(sp-knee)/span));
@@ -445,6 +469,20 @@ function snakeLoft(b){
  const sp=Math.hypot(h,v.y),k=sp*Math.cos(L)/h;
  v.x*=k;v.z*=k;v.y=sp*Math.sin(L);
 }
+// boost blast (powerups.blast): b.bstR is the boosted rod whose strike the ball left; arriving at the top of its speed square into another team's man (n = man to ball), he is gone and it carries on through
+function manBlast(b,r,i,nx,ny,nz){
+ const B=PWR.blast,s=b.bstR,v=b.v;
+ if(!B.on||s===r||(!B.own&&s.team===r.team))return false;
+ const sp=Math.hypot(v.x,v.y,v.z);
+ if(sp<B.at*b.t.maxV||-(v.x*nx+v.y*ny+v.z*nz)<B.straight*sp)return false;
+ r.removedUntil[i]=S.time+B.out;(r.rmBlast||(r.rmBlast=[]))[i]=r.removedUntil[i];   // the replay tells a blast from a cannonball by this stamp
+ if(r.pinB&&r.pinB.pinMan===i)pinRelease(r,true);
+ v.x*=B.keep;v.y*=B.keep;v.z*=B.keep;
+ if(typeof spawnFracture==='function')spawnFracture(r,i);
+ if(typeof boostBlast==='function')boostBlast(b,r,i);
+ if(typeof notice==='function')notice(B.label,1.2,'#fff04d');
+ return true;
+}
 // boost powers only a strike: a kick or a player shot while the leg turns forward, or the pad stick swinging it faster than kick.boostSwingW; a pin, tap, slide or bounce is an ordinary touch
 function boostSwing(r){
  const w=r.angVel*r.kickDir;
@@ -456,7 +494,7 @@ function collideRod(b,r,pushLeft=Infinity){
 // ---- foot box (priority) ----
     const bz=FOOT_BOX.z,offx=FOOT_BOX_OFF.x,offy=FOOT_BOX_OFF.y*r.kickDir;
     const reach=BALL_R*FOOT_BOX_REACH;
-    const SW=KICK.sweetSpot;
+    const SW=KICK.sweetSpot,TOE=footToe(bz);
    const footHit=new Set();
    for(let i=0;i<r.baseZ.length;i++){
     if(r.removedUntil[i]&&r.removedUntil[i]>S.time)continue;
@@ -467,15 +505,21 @@ function collideRod(b,r,pushLeft=Infinity){
     const bcx=fx+offx*sa+offy*ca,bcy=fy-offx*ca+offy*sa;
    // world → box-local
    const dxw=p.x-bcx,dyw=p.y-bcy,dzw=p.z-fz;
-   let lx=dxw*sa-dyw*ca,ly=dxw*ca+dyw*sa,lz=dzw;
-   const fc=footClamp(lx,ly,r.kickDir),clx=fc[0],cly=fc[1],clz=clamp(lz,-bz,bz);
+   const lx=dxw*sa-dyw*ca,ly=dxw*ca+dyw*sa,lz=dzw;
+   const fc=footClamp(lx,ly,r.kickDir);let clx=fc[0],cly=fc[1],clz=clamp(lz,-bz,bz);
+   if(TOE.on&&footToeOut(TOE,clx,cly*r.kickDir,clz)){const tc=footToeClamp(TOE,lx,ly*r.kickDir,lz);clx=tc[0];cly=tc[1]*r.kickDir;clz=tc[2];}   // the box's point is in the sliver the rounded toe cut off
    const cdx=lx-clx,cdy=ly-cly,cdz=lz-clz;
-   const d=Math.sqrt(cdx*cdx+cdy*cdy+cdz*cdz);
+   let d=Math.sqrt(cdx*cdx+cdy*cdy+cdz*cdz);
     if(d>reach)continue;
     footHit.add(i);
     // world-space normal & closest point
     let nx,ny,nz;
-    if(d<1e-4){nx=r.kickDir;ny=0;nz=0;}else{nx=(cdx*sa+cdy*ca)/d;ny=(-cdx*ca+cdy*sa)/d;nz=cdz/d;}
+    if(d<1e-4){   // centre inside the foot: out through the nearest face (d<0 = depth)
+     const dep=footInside(lx,ly,lz,r.kickDir,bz,_fiO),on=_fiO;
+     if(dep<0){nx=r.kickDir;ny=0;nz=0;}
+     else{nx=on[0]*sa+on[1]*ca;ny=-on[0]*ca+on[1]*sa;nz=on[2];d=-dep;clx=lx+on[0]*dep;cly=ly+on[1]*dep;clz=lz+on[2]*dep;}
+    }else{nx=(cdx*sa+cdy*ca)/d;ny=(-cdx*ca+cdy*sa)/d;nz=cdz/d;}
+    if(b.bstR&&manBlast(b,r,i,nx,ny,nz))continue;   // a top-speed boosted shot straight into him: he shatters and it flies on
     const push=Math.min(reach-d,pushLeft);
     p.x+=nx*push;p.y+=ny*push;p.z+=nz*push;
     pushLeft-=push;
@@ -500,7 +544,7 @@ function collideRod(b,r,pushLeft=Infinity){
     let jm=-(1+rest)*(vn-sb)/b.t.mass;
     if(S.eff[r.team].boost>S.time&&boostSwing(r))jm*=KICK.boostHitMult;
     jm*=stHit(r);
-    // an armed swing or wind-up (js/shots.js shotArm): r.shotOn is the whole contract (the only way a Total Control stick swing carries a charge, it never calls kickRod)
+    // an armed swing (js/shots.js shotArm): r.shotOn is the whole contract
     if(r.shotOn)jm*=r.shotPow;
     if(sweet)jm*=1+SW.strBase+SW.strAcc*stAccFrac(r);
     b.v.x+=nx*jm;b.v.y+=ny*jm;b.v.z+=nz*jm;
@@ -528,6 +572,8 @@ function collideRod(b,r,pushLeft=Infinity){
     momContact(b,r);msContact(b,r);S.lastTouch=r.team;b.tchT=S.time;b.tchTm=r.team;   // moments.js contact record (reads the previous one, so first); matchstats keeps its own
     if(S.trial)trialTouch(r);                             // a trial's clock starts on your side's first touch (js/trials.js)
     if(typeof boostTouch==='function')boostTouch(b,r,trapping);   // js/boost.js: a boosted strike's flash, sparks and comet
+    b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;   // the boosted striker it leaves (manBlast)
+    if(b.t.charge&&!trapping)fireCharge(b,r,i,Math.hypot(b.v.x-V0.x,b.v.y-V0.y,b.v.z-V0.z));   // the fireball warms up (js/balls.js)
     if(r.kickT>=0&&!r.kickHit){r.kickHit=true;if(dbgLogRod===r)dbgHit(r,i,true,pow,sweet,-vn,b,
      {bn:dbgBN,fn:cvx*nx+cvy*ny+cvz*nz,sw:Math.hypot(cvx,cvy),sl:cvz,w:r.angVel,jm:jm,kt:r.kickT,rest:rest});}  // debug: mark first contact of this swing
     if(b.t.splits&&!b.didSplit&&-vn>KICK.splitVel&&S.balls.length<KICK.splitMax){
@@ -563,6 +609,7 @@ function collideRod(b,r,pushLeft=Infinity){
   }
   if(d>R)continue;
   if(d<1e-4){nx=r.kickDir;ny=0;nz=0;d=1;}else{nx/=d;ny/=d;nz/=d;}
+  if(b.bstR&&manBlast(b,r,i,nx,ny,nz))continue;
   const cvx=-(cy-ay)*r.angVel,cvy=(cx-ax)*r.angVel,cvz=r.vz;
   const rvx=b.v.x-cvx,rvy=b.v.y-cvy,rvz=b.v.z-cvz*KICK.slidePush;
   const vn=rvx*nx+rvy*ny+rvz*nz;
@@ -601,6 +648,8 @@ function collideRod(b,r,pushLeft=Infinity){
    momContact(b,r);msContact(b,r);S.lastTouch=r.team;b.tchT=S.time;b.tchTm=r.team;
    if(S.trial)trialTouch(r);
    if(typeof boostTouch==='function')boostTouch(b,r,trapping);
+   b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;
+   if(b.t.charge&&!trapping)fireCharge(b,r,i,Math.hypot(b.v.x-V0.x,b.v.y-V0.y,b.v.z-V0.z));
    if(r.kickT>=0&&!r.kickHit){r.kickHit=true;if(dbgLogRod===r)dbgHit(r,i,false,pow,false,-vn,b,
     {bn:dbgBN,fn:cvx*nx+cvy*ny+cvz*nz,sw:Math.hypot(cvx,cvy),sl:cvz,w:r.angVel,jm:jm,kt:r.kickT,rest:rest});}
    if(b.t.splits&&!b.didSplit&&-vn>KICK.splitVel&&S.balls.length<KICK.splitMax){

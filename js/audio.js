@@ -3,7 +3,7 @@
 // rate / vol are global modifiers on the primitives (1 in live play; the goal replay sets and resets them); rate is tape speed
 
 // ---- SAMPLES OVER SYNTHESIS ----
-// Au.play(id) plays a recorded take (CONFIG.audioMix.sounds, assets/audio/) or returns false so the caller synthesizes; synthesis is for continuous sounds (roll, charge) and stand-ins
+// Au.play(id) plays a recorded take (CONFIG.audioMix.sounds, assets/audio/) or returns false so the caller synthesizes; synthesis is for continuous sounds (roll) and stand-ins
 // every one-shot goes through route(): panned by the ball's screen position and sent into the room's reverb
 
 // ---- CONTACT SOUND MODEL ----
@@ -185,7 +185,6 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
  vc:{},   // per-key voice bookkeeping for vgate(): last fire time + a ring of voice end-times
  rl:null, // [floor, wall] roll voices, or null when CONFIG.audioMix.roll.on is false
  lp:null, // loop voices (audioMix.loops): key (the ball voice, or a rod) → {parts:{name:{C,want,lvl,spd,g,rt,ls}}, src, on, out/pn/in (nodes while audible)}
- ch:null, // the held charge voice (js/shots.js), or null when CONFIG.shots.charge.tone.on is false
  bank:null,   // id → [AudioBuffer]: recorded takes (assets/audio/manifest.json). {} once loading starts
  listed:null, // ids the manifest lists, decoded or not: synthesis isn't built for these
  last:{},     // id → the take played last, so round-robin never repeats one
@@ -220,7 +219,6 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
   this.bed={layers:[],x:0,ten:0,lvl:0,g:c.createGain(),s:null};this.bed.g.gain.value=0;this.bed.g.connect(this.cb);
   if(AUMIX.roll&&AUMIX.roll.on)this.rl=[this.mkRoll(),this.mkRoll()];
   this.lp=new Map();
-  if(CONFIG.shots&&CONFIG.shots.charge.tone.on)this.ch=this.mkCharge();
   this.rvTick();
   this.load();
  }catch(e){}},
@@ -259,7 +257,7 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
  play(id,o){if(!this.ctx||!this.bank)return false;o=o||{};
   const D=AUSND[id]||{},src=o.src||null,key=src&&src.key,
    n=(o.p==null||!D.pRef)?1:clamp(o.p/D.pRef,0,1),vi=this.vid(id);
-  const hd=D.hardFrom!=null&&n>=D.hardFrom,bt=key&&key!=='classic'?key:null;
+  const hd=D.hardFrom!=null&&n>=D.hardFrom,bt=D.balls!==false&&key&&key!=='classic'?key:null;
   let use=null;
   if(bt&&hd&&this.has(id+'_hard_'+bt))use=id+'_hard_'+bt;
   else if(bt&&this.has(id+'_'+bt))use=id+'_'+bt;
@@ -466,76 +464,7 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
   s.connect(lp);lp.connect(bp);bp.connect(g);g.connect(this.mg);s.start();
   return {src:s,lp:lp,g:g,lvl:0,spd:0,want:0,cfg:null};},
 
- // the charge voice: a held voice swept continuously, FED per frame and fading when feeding stops, so it can't leak; nodes are resident
- mkCharge(){const c=this.ctx,T=CONFIG.shots.charge.tone;
-  const g=c.createGain();g.gain.value=0;g.connect(this.mg);
-  const o=c.createOscillator();o.type='sine';o.frequency.value=T.f0;o.connect(g);o.start();
-  const o5=c.createOscillator();o5.type='sine';o5.frequency.value=T.f0*1.5;
-  const fg=c.createGain();fg.gain.value=0;o5.connect(fg);fg.connect(g);o5.start();
-  const s=c.createBufferSource();s.buffer=this.nbuf;s.loop=true;s.playbackRate.value=.8;
-  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=T.nf0;lp.Q.value=.7;
-  const ng=c.createGain();ng.gain.value=T.noiseVol;
-  s.connect(lp);lp.connect(ng);ng.connect(g);s.start();
-  return {g:g,o:o,o5:o5,fg:fg,lp:lp,lvl:0,k:0,want:-1,t:0};},
-
- // shots.js reports the live charge once per frame; MAX, like rollFeed (two seats can wind up at once)
- chargeFeed(k,band){const v=this.ch;if(v&&k>v.want)v.want=k;},
- chargeStop(){const v=this.ch;if(!v)return;v.lvl=0;v.k=0;v.want=-1;if(v.g)v.g.gain.value=0;},
-
- // drive the voice toward what was fed, then clear the accumulator, so letting go sweeps it down on its own
- chargeVoice(dt){const v=this.ch;if(!v||!this.ctx)return;
-  // idle is the common case: bail before the exp() when nothing is driven or ringing
-  if(v.want<0&&v.lvl<=0){v.want=-1;return;}
-  const T=CONFIG.shots.charge.tone,CH=CONFIG.swings.shoot.charge,
-   live=cfg.sound&&this.inMatch(),
-   fed=live&&v.want>=0,
-   tc=fed?T.attack:T.release,a=1-Math.exp(-dt/Math.max(1e-3,tc));
-  v.k+=((fed?v.want:0)-v.k)*a;
-  v.lvl+=((fed?Math.pow(clamp(v.k,0,1),T.curve)*T.vol:0)-v.lvl)*a;
-  v.want=-1;
-  if(v.lvl<1e-4){if(v.lvl!==0){v.lvl=0;v.k=0;v.g.gain.value=0;}return;}
-  v.t+=dt;
-  const over=CH.sweetTo>=1?0:clamp((v.k-CH.sweetTo)/(1-CH.sweetTo),0,1),
-   band=clamp((v.k-CH.sweetFrom)/Math.max(1e-3,CH.sweetTo-CH.sweetFrom),0,1),
-   f=T.f0+(T.f1-T.f0)*clamp(v.k,0,1);
-  v.g.gain.value=v.lvl*this.vol*(1+Math.sin(v.t*T.wobHz*6.2832)*T.wobDepth*over);
-  v.o.frequency.value=f;
-  v.o5.frequency.value=f*1.5*(1-over*T.overDetune);
-  v.fg.gain.value=band*T.fifthVol;
-  v.lp.frequency.value=T.nf0+(T.nf1-T.nf0)*clamp(v.k,0,1);},
-
- // the release: a body sine dropping in pitch, a bandpass noise sweeping down, and a bright snap only from the sweet band; lands ~17ms before the contact's Au.kick
- chargeFire(k,sweet){if(!this.ctx)return;
-  const T=CONFIG.shots.charge.tone,s=clamp(k,0,1);
-  if(s<T.fireMin)return;
-  const c=this.ctx,R=this.rate>0?this.rate:1,t=c.currentTime;
-  const o=c.createOscillator(),g=c.createGain();
-  o.type='sine';o.frequency.setValueAtTime(T.bodyF0*R,t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(30,T.bodyF1*R),t+T.bodyD/R);
-  this.env(g,t,.004/R,T.bodyD/R,T.bodyVol*s*this.vol);
-  o.connect(g);g.connect(this.mg);o.start();o.stop(t+T.bodyD/R+.1);
-  const n=c.createBufferSource();n.buffer=this.nbuf;
-  const f=c.createBiquadFilter();f.type='bandpass';f.Q.value=.9;
-  f.frequency.setValueAtTime(T.airF0*R,t);
-  f.frequency.exponentialRampToValueAtTime(Math.max(60,T.airF1*R),t+T.airD/R);
-  const ng=c.createGain();this.env(ng,t,T.airA/R,T.airD/R,T.airVol*s*this.vol);
-  n.connect(f);f.connect(ng);ng.connect(this.mg);
-  const span=this.nbuf.duration-T.airD/R-.05;
-  n.start(t,span>0?Math.random()*span:0,T.airD/R+.05);
-  // a high Q makes the snap a defined ping rather than a hiss
-  if(sweet)this.noise(T.snapD,T.snapF,T.snapVol*s,0,T.snapQ);},
-
- // band edges: a soft sine bloom with a 30ms attack (a blip is the chiptune tell); bright going in, dull falling out
- chargeMark(good){if(!this.ctx)return;
-  const T=CONFIG.shots.charge.tone,c=this.ctx,R=this.rate>0?this.rate:1,t=c.currentTime,
-   d=T.markD/R,fr=(good?T.markFHi:T.markFLo)*R;
-  const o=c.createOscillator(),g=c.createGain();
-  o.type='sine';o.frequency.setValueAtTime(fr,t);
-  if(!good)o.frequency.exponentialRampToValueAtTime(Math.max(40,fr*.7),t+d);
-  this.env(g,t,T.markA/R,d,T.markVol*this.vol);
-  o.connect(g);g.connect(this.mg);o.start();o.stop(t+d+.1);},
-
- setOn(on){this.mix();if(!on){this.rollStop();this.chargeStop();if(this.lp)for(const V of this.lp.values())if(V.on)this.lpStop(V);}},
+ setOn(on){this.mix();if(!on){this.rollStop();if(this.lp)for(const V of this.lp.values())if(V.on)this.lpStop(V);}},
 
  // voice gate for one-shots: retrigger cooldown plus a concurrent cap per key (over-cap hits are dropped); cooldown scales with 1/rate; a take and its synth share one key
  vgate(key,dur){const g=AUMIX.voices&&AUMIX.voices[key];if(!g)return true;
@@ -549,7 +478,7 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
 
  tick(dt){if(!this.ctx)return;
   this.exc=Math.max(0,this.exc-dt*(AUC.excDecay??.3));
-  this.rvTick();this.bedTick(dt);this.rollTick(dt);this.lpTick(dt);this.chargeVoice(dt);this.musicTick();this.ambTick();},
+  this.rvTick();this.bedTick(dt);this.rollTick(dt);this.lpTick(dt);this.musicTick();this.ambTick();},
 
  // physics reports rolling contact here per ball per surface per frame (rollProbe, and the arena's inelastic branch); MAX not sum
  // k: 0 = floor, 1 = wall; aC = the ball type's audio block (.roll picks the character); b = the ball (pans the recorded loops)
@@ -644,14 +573,26 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
    if(im>=(ai?B.aiMin??B.min:B.min)&&im<L.vzCap)this.bump(im,ai?B.ai:1,{x:pv.x,y:pv.y,z:Math.sign(r.offset)*F.W/2});}},
  // a rod hitting the end of its travel; a = level (an AI rod's is lower); recorded only
  bump(p,a,src){if(this.ctx)this.play('rod_bump',{p,src,vol:(a||1)*(1-this.dkLvl())});},
- // CONFIG.feel.sound (js/feel.js feelHit): a designed thump, knock and crack under the lab's kick take, k = the hit's strength 0..1; a player's hit ducks the table
- kickBody(k,src,hu){if(!this.ctx||!(k>0))return;const D=CONFIG.feel.sound,J=AUMIX.jitter,v=hu?1:D.ai,B=D.body,N=D.knock,C=D.crack,f=B.f*(1+.15*k);
-  this.dst=this.route(this.mg,src,D.send);
-  this.beep(f,lerp(B.d[0],B.d[1],k),'sine',B.v*k*v,B.low-f,J.pitch*.5);
-  this.noise(N.d,N.f*(1+.2*k),N.v*k*v,J.pitch,N.q);
-  if(k>C.from)this.noise(C.d,C.f,C.v*v*(k-C.from)/Math.max(1e-6,1-C.from),J.pitch,C.q);
+ // CONFIG.feel.sound (js/feel.js feelHit): a kick drum and a snare under the lab's kick take, k = the hit's strength 0..1; a player's hit ducks the table
+ kickBody(k,src,hu){if(!this.ctx||!(k>0))return;const D=CONFIG.feel.sound,K=D.kick,Sn=D.snare,J=AUMIX.jitter.pitch,c=this.ctx,t=c.currentTime,R=this.rate>0?this.rate:1,
+   fl=D.floor??0,u=(fl+(1-fl)*k)*(hu?1:D.ai)*(1+(Math.random()*2-1)*J*.6),pj=1+(Math.random()*2-1)*J*.3,out=this.route(this.mg,src,D.send);
+  // --- kick drum: a falling sine through a soft clip, a beater click on top ---
+  const kd=lerp(K.d[0],K.d[1],k)/R,o=c.createOscillator(),ws=c.createWaveShaper(),g=c.createGain();
+  o.type='sine';o.frequency.setValueAtTime(K.f*R*pj,t);o.frequency.exponentialRampToValueAtTime(K.low*R*pj,t+K.sweep/R);
+  ws.curve=this.drumCurve(K.drive);this.env(g,t,.002/R,kd,K.v*u*this.vol);
+  o.connect(ws);ws.connect(g);g.connect(out);o.start(t);o.stop(t+kd+.1);
+  // --- snare: a short shell tone and two bands of wire rattle ---
+  const sd=lerp(Sn.d[0],Sn.d[1],k),so=c.createOscillator(),sg=c.createGain();
+  so.type='triangle';so.frequency.setValueAtTime(Sn.f*R*pj,t);so.frequency.exponentialRampToValueAtTime(Sn.low*R*pj,t+.05/R);
+  this.env(sg,t,.002/R,.07/R,Sn.v*Sn.tone*u*this.vol);so.connect(sg);sg.connect(out);so.start(t);so.stop(t+.2/R);
+  this.dst=out;
+  this.noise(.012,3200,K.click*u,0,.8);
+  this.noise(sd,Sn.hi,Sn.v*u,J,Sn.q);this.noise(sd*.6,Sn.mid,Sn.v*.6*u,J,Sn.q);
   this.dst=null;
   if(hu)this.duck(k);},
+ // tanh soft clip, cached for the last drive
+ drumCurve(d){if(this.dcK===d)return this.dcC;const n=1024,a=new Float32Array(n),m=Math.tanh(d);
+  for(let i=0;i<n;i++)a[i]=Math.tanh(d*(i/(n-1)*2-1))/m;this.dcK=d;return this.dcC=a;},
  duck(k){const D=CONFIG.feel.sound.duck;if(!D||!this.ctx)return;this.dkA=Math.max(this.dkLvl(),D.depth*clamp(k,0,1));this.dkT=this.ctx.currentTime;},
  dkLvl(){if(!this.dkA||!this.ctx)return 0;const D=CONFIG.feel.sound.duck,e=this.ctx.currentTime-this.dkT;
   if(e<D.hold)return this.dkA;const u=(e-D.hold)/Math.max(1e-3,D.rel);if(u>=1){this.dkA=0;return 0;}return this.dkA*(1-u);},
@@ -706,7 +647,7 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
 
  kick(p,aC,src){if(!this.ctx)return;
   if(this.play('ball_kick',{p,src}))return;
-  const ak=aC||{},J=AUMIX.jitter,
+  const ak=AUSND.ball_kick.balls===false?{}:aC||{},J=AUMIX.jitter,
   nd=ak.noiseDur??.06,nf=(ak.noiseFreq??900)+p*(ak.noiseFreqScale??8),
   nv=Math.min(ak.noiseVolMax??.4,(ak.noiseVol??.1)+p*(ak.noiseVolScale??.003)),
   bf=(ak.beepFreq??95),bd=ak.beepDur??.09,bt=ak.beepType??'sine',
@@ -752,7 +693,7 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
   this.exc=Math.min(1,this.exc+.25);},
 
  // Recorded only: the ball dropping into the goal and down the return, and the serve.
- goalIn(src){if(this.ctx)this.play('ball_goal',{src});},
+ goalIn(src){if(this.ctx&&AUSND.ball_goal.on!==false)this.play('ball_goal',{src});},
  drop(src){if(this.ctx)this.play('ball_drop',{src});},
 
  // a stinger and the crowd's answer; kind: goal (also the replay freeze-frame), win (full time), trophy (league title, cup), medal (trial or tutorial finished)

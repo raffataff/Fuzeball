@@ -87,7 +87,7 @@ function venueLoad(run,opts){
 function matchHint(){
  const kb=S.seats.some(s=>s.devs.some(d=>d==='kbd'||d==='mouse')),pd=S.seats.some(s=>s.devs.some(d=>/^pad/.test(d)));
  const sw=S.seats.some(s=>s.rods.length>1);
- const trg=cfg.padControlMode==='total'?' · {LT} fine · {RT} fast':shotsOn()?(SHOT.charge.needRaise?' · {RT}+{X} wind up':' · {RT} power')+' · {LT} touch'+(SHOT.pin&&SHOT.pin.on?' · {LT}+{X} pin'+(SHOT.pin.fwd.on?' · {LT}+{A} forward pin':''):''):'';
+ const trg=cfg.padControlMode==='total'?' · {LT} fine · {RT} fast':shotsOn()?' · {LT} touch'+(SHOT.pin&&SHOT.pin.on?' · {LT}+{X} pin'+(SHOT.pin.fwd.on?' · {LT}+{A} forward pin':''):''):'';
  const H=bindHintRods(sw,S.seats.some(s=>s.devs.indexOf('mouse')>=0));
  return [!S.seats.length?bindHint('camera','camera'):kb?[bindJoin([H.sw,H.slide,bindHint('camera','camera')]),H.act,H.mod].filter(Boolean).join('\n'):null,
   !S.seats.length?'{Y} camera':pd?(sw?'{LB} {RB} switch rod · ':'')+'{LS} slide · {RS} tilt\n{A} pass · {RT}+{A} shot · {X} raise'+(trg?'\n'+trg.slice(3):''):null];   // the triggers' own line: the verbs fill one
@@ -144,6 +144,7 @@ function startMatchNow(mode,rodLockRole){
   S.seats=mode==='roster'?S.roster.map(p=>makeSeat(p.team,p.devs,p.lockRole))
    :S.userTeam<0?[]:[soloSeat(S.userTeam,rodLockRole)];
   seatBindRods();
+  if(!S.lg&&mode!=='training')stDiffBuild();   // js/stats.js: AI rods play their difficulty's build
   if(typeof camMatchStart==='function')camMatchStart();   // playing and watching keep their own camera (js/fx.js)
   hudHint(...matchHint());
  // remember where this match launched from so quitting returns there (league/cup have their own return paths, a bare quit goes home)
@@ -179,6 +180,7 @@ function goalLand(team,b){
  const M=momGoal(team,b);
  msGoal(team,b);msRallyEnd();   // matchstats.js: scorer credit and rally clock; both read records hanging off the ball, which removeBall frees
  S.score[team]+=val;S.kickTeam=1-team;   // the team that conceded kicks off
+ if(S.lg&&S.lg.ob)obGoal(team,b);   // matchday objectives (js/lgobj.js)
  goalFx(team,b,msScorer(b,team));   // the ring flash wants the scoring rod; msScorer decides (matchstats.js)
  if(typeof feelGoalFx==='function')feelGoalFx(team,b);   // shake, the sub drop, the men turned by the blast (js/feel.js)
  updateScoreUI(team);
@@ -245,7 +247,8 @@ function endMatch(w){
     (S.lg.champ?lgLine(CUP.name.toUpperCase()+' WINNERS · +'+S.lg.parts+' upgrade parts')
      :S.lg.parts?lgLine('Through to the next round · +'+S.lg.parts+' upgrade parts'):'')
    :lgLine('+'+(w===0?CONFIG.league.upWin:CONFIG.league.upLoss)+' upgrade parts')+
-    (w===0&&S.score[1]===0?lgLine('Clean sheet · +'+CONFIG.league.upCleanSheet+' upgrade parts'):''));
+    (w===0&&S.score[1]===0?lgLine('Clean sheet · +'+CONFIG.league.upCleanSheet+' upgrade parts'):''))+
+   (S.lg.obRes&&typeof obWinHTML==='function'?obWinHTML(S.lg.obRes):'');
  $('winRewards').classList.toggle('hidden',!wasLg);
  $('btnWinContinue').classList.toggle('hidden',!wasLg); // league: Continue → lobby
  $('btnRematch').classList.toggle('hidden',wasLg);      // league: no rematches

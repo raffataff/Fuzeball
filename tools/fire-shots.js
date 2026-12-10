@@ -4,7 +4,7 @@
 // rest = frames (1/60 s) to hold the ball still before the kick, restAt = frames of that hold to shoot, at = frames after the kick, kick:false = no kick
 // vel = [vx,vy,vz] launches the ball by hand instead of a kick
 // cam = a camera mode index or [x,y,z,lookx,looky,lookz]; follow = [dx,dy,dz] puts the camera that far off the ball, looking at it (lead = how far ahead of the ball it looks)
-// set = CONFIG.fx.fire keys to override, type = the ball type
+// set = CONFIG.fx.fire keys to override, type = the ball type, fz = its charge (1 = alight, the default; under 1 = cold, charging)
 (function(){
  if(typeof Au!=='undefined'){Au.init=function(){};if(Au.ctx){try{Au.ctx.suspend();}catch(e){}}}
  const errs=[],ce=console.error;
@@ -22,7 +22,7 @@
  }
  window.fireShots=async function(o){
   o=Object.assign({rod:3,man:2,dist:2.6,rest:40,restAt:[],at:[3,6,10,16,26],cam:[-24,30,22,-2,2,0],follow:null,lead:0,w:1280,h:720,
-   particles:true,seed:7,clear:true,z:6,kick:true,type:'fire',set:null,charge:false},o||{});
+   particles:true,seed:7,clear:true,z:6,kick:true,type:'fire',set:null,fz:1},o||{});
   const merge=(a,b)=>{for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k])merge(a[k],b[k]);else a[k]=b[k];}};
   if(o.set&&CONFIG.fx.fire){merge(CONFIG.fx.fire,o.set);if(typeof fireTune==='function')fireTune();}
   S.seedNext=o.seed;startMatchNow('ai');clearBalls();S.phase='count';S.countT=1e9;S.goalT=0;
@@ -39,7 +39,7 @@
   if(o.z!=null){r.offset=clamp(o.z-r.baseZ[o.man],-r.maxOff,r.maxOff);r.target=r.offset;}
   let t=performance.now()+2000;
   if(o.clear){for(const q of rods)if(q!==r)q.raise=true;for(let f=0;f<40;f++){t+=1000/60;loop(t);}}
-  const b=makeBall(o.type);
+  const b=makeBall(o.type);b.fz=o.fz;
   b.m.position.set(r.x+dir*o.dist,BALL_R,r.baseZ[o.man]+r.offset);b.v.set(0,0,0);syncBall(b);
   const shots=[],info=[];
   const snap=(f,ph)=>{const bb=S.balls[0];aim(o,bb);shots.push(frame(o.w,o.h));
@@ -53,7 +53,7 @@
   }
   return {shots,info,errs};
  };
- // an AI match where every serve is a fireball: errors, the flame drawn in play and in the replays, one replay frame
+ // an AI match where every serve is a fireball: errors, the flame drawn in play and in the replays, one replay frame; lights = times a ball caught, litFrames = play frames alight
  //   node tools/page-run.js tools/fire-shots.js "fireMatch({secs:120})"
  window.fireMatch=async function(o){
   o=Object.assign({secs:120,seed:11,w:1280,h:720},o||{});
@@ -61,15 +61,16 @@
   S.seedNext=o.seed;startMatchNow('ai');
   for(let i=0;i<60&&!(playerModel[0]&&playerModel[1]&&ballModel);i++)await new Promise(r=>setTimeout(r,250));
   rebuildRodMen();applyColors();
-  let t=performance.now()+2000,shot=null;const seen={},n={play:0,replay:0,pause:0},fr={play:0,replay:0};
+  let t=performance.now()+2000,shot=null,lights=0,litF=0,wasLit=false;const seen={},n={play:0,replay:0,pause:0},fr={play:0,replay:0};
   for(let f=0;f<o.secs*60;f++){
    t+=1000/60;loop(t);
    const ph=S.phase;seen[ph]=(seen[ph]||0)+1;
    if(fr[ph]!==undefined){fr[ph]++;if(FIRE.mesh&&FIRE.mesh.visible)n[ph]++;}
+   const lb=S.balls[0],lit=!!(lb&&lb.fz>=1);if(lit&&!wasLit)lights++;wasLit=lit;if(lit&&ph==='play')litF++;
    if(ph==='replay'&&!shot&&RP.t>RP.len*0.5){renderer.setPixelRatio(1);renderer.setSize(o.w,o.h,false);camera.aspect=o.w/o.h;camera.updateProjectionMatrix();renderer.render(scene,camera);shot=renderer.domElement.toDataURL('image/png');}
    if(f===o.secs*30&&ph==='play'){S.phase='pause';for(let i=0;i<30;i++){t+=1000/60;loop(t);if(FIRE.mesh&&FIRE.mesh.visible)n.pause++;}S.phase='play';}
   }
-  return {shots:shot?[shot]:[],info:{seen,drawn:n,frames:fr,score:S.score.slice()},errs};
+  return {shots:shot?[shot]:[],info:{seen,drawn:n,frames:fr,lights,litFrames:litF,score:S.score.slice()},errs};
  };
  // a clip: the ball still, then launched at `vel` into a wall, the camera chasing at `off` (smoothed); PNG frames to tools/build/<dir>/, then blender -b --factory-startup --python tools/seq-encode.py -- tools/build/fire/reel 60 out.mp4
  //   node tools/page-run.js --size=960x540 tools/fire-shots.js "fireReel({})"

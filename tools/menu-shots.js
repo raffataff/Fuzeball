@@ -36,6 +36,8 @@ const seasonEnd=(div,win,second)=>`hideScreens();
 const STEPS=[
  ['01-home',`showScreen('home')`],
  ['02-kickoff-team',`showScreen('menu');menuSetTab('team')`],
+ ['02b-kickoff-duo',`showScreen('menu');menuSetTab('team');S.roster=[{team:0,devs:['kbd'],lockRole:null},{team:0,devs:['mouse'],lockRole:null},{team:1,devs:['pad0'],lockRole:'BACK'}];rosRender()`],
+ ['02c-kickoff-four',`showScreen('menu');menuSetTab('team');S.roster=[0,1,2,3].map(i=>({team:0,devs:['pad'+i],lockRole:null})).concat([{team:1,devs:['kbd'],lockRole:'GK'},{team:1,devs:['mouse'],lockRole:null}]);rosRender()`],
  ['03-kickoff-rules',`showScreen('menu');menuSetTab('rules')`],
  ['04-customize',`openCustomize(0)`],
  ['05-options-display',`openOptions('home');optSetTab('display')`],

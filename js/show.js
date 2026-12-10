@@ -5,7 +5,7 @@
 const SHC=CONFIG.show||{on:false};
 const SHW={on:false,t:0,T:0,k:'full',kb:null,keys:null,end:null,cap:null,p:[0,0,0,0,0,0],l:[0,0,0,0,0,0]};
 const SH={t:0,sc:[0,0],ph:'',goal:null,kick:-99,shot:null,sp:new WeakMap(),bd:null,bt:null,
- ln:{pid:undefined,U:null,tex:null,black:null},
+ ln:{pid:undefined,U:null,tex:null,black:null},sr:null,srt:null,dim:{on:false,l:[],env:1,bg:1},
  get walk(){return SHW.on&&S.phase==='count'&&S.countT>MATCH.countIn?SHW:null;}};   // input and the count read this: only the long front of the opening count, null the moment it ends, however it ends
 if(SHC.on)S.show=SH;
 
@@ -337,10 +337,88 @@ function walkHud(){
  if(sa>0){X.save();X.globalAlpha=sa*.75;X.fillStyle='#bcdced';X.font=hudF(12*u);hudT('PRESS ANY BUTTON TO SKIP',HUD.W/2,HUD.H-30*u,0,12*u*.22);X.restore();}
 }
 
+// --- goal sirens: a beacon either side of each goal; a goal spins that net's pair and dims the room, like an ice-hockey goal light ---
+function shSirenBuild(){
+ const Z=SHC.siren;
+ if(!Z||!Z.on||typeof scene==='undefined'||!scene)return null;
+ const B=Z.beam,g=new THREE.Group(),e=[];g.name='Show sirens';
+ const bG=new THREE.CylinderGeometry(Z.r*1.12,Z.r*1.3,Z.base,24);bG.translate(0,Z.base/2,0);
+ const pr=[new THREE.Vector2(Z.r,0)];
+ for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;pr.push(new THREE.Vector2(Z.r*Math.cos(a),Z.h-Z.r+Z.r*Math.sin(a)));}
+ const dG=new THREE.LatheGeometry(pr,24);dG.translate(0,Z.base,0);
+ const cG=new THREE.ConeGeometry(B.r,B.len,28,1,true);cG.translate(0,-B.len/2,0);cG.rotateZ(Math.PI/2);cG.rotateZ(-B.tilt);
+ const P=cG.attributes.position,fd=new Float32Array(P.count);
+ for(let i=0;i<P.count;i++)fd[i]=Math.pow(Math.max(0,1-Math.hypot(P.getX(i),P.getY(i))/B.len),1.6);
+ cG.setAttribute('fade',new THREE.BufferAttribute(fd,1));
+ const bM=new THREE.MeshStandardMaterial({color:Z.baseCol,roughness:.45,metalness:.7});
+ for(let i=0;i<2;i++){
+  const cM=new THREE.ShaderMaterial({uniforms:{uCol:{value:new THREE.Color(0)},uSoft:{value:B.soft}},transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,
+   vertexShader:'attribute float fade;varying vec3 vN;varying vec3 vV;varying float vF;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-mv.xyz;vF=fade;gl_Position=projectionMatrix*mv;}',
+   fragmentShader:'uniform vec3 uCol;uniform float uSoft;varying vec3 vN;varying vec3 vV;varying float vF;void main(){gl_FragColor=vec4(uCol*vF*pow(abs(dot(normalize(vN),normalize(vV))),uSoft),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});   // a cone of light: bright where it faces the eye, gone at its silhouette
+  const L=[];
+  for(let j=0;j<2;j++){
+   const o=new THREE.Group(),dM=new THREE.MeshStandardMaterial({color:Z.glass,roughness:.2,metalness:0,emissive:0});
+   o.add(new THREE.Mesh(bG,bM),new THREE.Mesh(dG,dM));
+   const sp=new THREE.Group();sp.position.y=Z.base+Z.h*.45;sp.visible=false;
+   for(let k=0;k<B.n;k++){const m=new THREE.Mesh(cG,cM);m.rotation.y=k*Math.PI*2/B.n;m.renderOrder=2;sp.add(m);}
+   o.add(sp);g.add(o);L.push({o,dM,sp});
+  }
+  e.push({L,cM,a:0,ang:i*1.3,col:new THREE.Color()});
+ }
+ scene.add(g);
+ if(typeof warmPush==='function')warmPush(g);
+ return {g,e};
+}
+function shSirenPlace(){
+ const Z=SHC.siren,at=(Z.tables&&Z.tables[cfg.table])||Z.at;
+ SH.sr.e.forEach((e,i)=>{const sx=i?1:-1;e.L.forEach((l,j)=>l.o.position.set(sx*at[0],at[1],(j?1:-1)*at[2]));});
+ SH.srt=cfg.table;
+}
+// the room's key lights, authored lights, image light and sky scaled by k; the values at the start are restored exactly at k 1
+function shDim(k){
+ const D=SH.dim;
+ if(k>=1){if(D.on){for(const p of D.l)p[0].intensity=p[1];scene.environmentIntensity=D.env;scene.backgroundIntensity=D.bg;D.on=false;D.l.length=0;}return;}
+ if(!D.on){D.on=true;
+  for(const l of [hemiLight,dirLight])if(l)D.l.push([l,l.intensity]);
+  for(const P of [roomLightPool,roomShadowPool])for(const t in P)for(const l of P[t])if(!l._rlFree)D.l.push([l,l.intensity]);
+  D.env=scene.environmentIntensity;D.bg=scene.backgroundIntensity;
+ }
+ for(const p of D.l)p[0].intensity=p[1]*k;
+ scene.environmentIntensity=D.env*k;scene.backgroundIntensity=D.bg*k;
+}
+const _srV=new THREE.Vector3();
+function shSirenTick(rdt){
+ const Z=SHC.siren;if(!Z||!Z.on)return;
+ if(!SH.sr){SH.sr=shSirenBuild();if(!SH.sr)return;}
+ if(SH.srt!==cfg.table)shSirenPlace();
+ if(S.phase==='pause'||S.photo&&S.photo.freeze)return;
+ const g=SH.goal,T=Z.T!=null?Z.T:MATCH.goalHold,F2=Z.fade,ph=S.phase,live=g&&(ph==='goal'||ph==='win'||ph==='play'||ph==='count');
+ let top=0;
+ SH.sr.e.forEach((e,i)=>{
+  const u=live&&(g.team===0?1:0)===i?SH.t-g.t:-1;
+  const a=u<0?0:clamp(Math.min(u/F2.in,(T-u)/F2.out),0,1);
+  if(a>0&&e.a===0)e.col.set(Z.col!=null?Z.col:kitLin(teamCol(g.team)));
+  e.a=a;top=Math.max(top,a);
+  if(a>0)e.ang+=Z.spin*rdt;
+  e.cM.uniforms.uCol.value.copy(e.col).multiplyScalar(a*Z.beam.gain);
+  for(const l of e.L){
+   l.sp.visible=a>0;l.sp.rotation.y=e.ang;
+   let f=0;
+   if(a>0&&typeof camera!=='undefined'){
+    l.o.getWorldPosition(_srV);const dx=camera.position.x-_srV.x,dz=camera.position.z-_srV.z,d=Math.hypot(dx,dz)||1;
+    for(let k=0;k<Z.beam.n;k++){const t=e.ang+k*Math.PI*2/Z.beam.n;f=Math.max(f,Math.pow(Math.max(0,(Math.cos(t)*dx-Math.sin(t)*dz)/d),8));}
+   }
+   l.dM.emissive.copy(e.col).multiplyScalar(a*(Z.glow+Z.flash*f));
+  }
+ });
+ shDim(1-Z.dim*top);
+}
+
 // --- per frame (fx.js fxUpdate) ---
 function showTick(rdt){
  showSee(rdt);
  walkTick(rdt);
  shBoardsTick();
  shLinesTick();
+ shSirenTick(rdt);
 }

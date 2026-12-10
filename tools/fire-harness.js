@@ -2,7 +2,7 @@
 // js/fire.js on live CONFIG with the real three bundle: the flame trails a moving ball and rises off a still one (never down into the pitch), swings round smoothly, grows with speed up to its cap;
 // a hard speed change flares it (never a fresh ball's first frames); only burning types are drawn and lose the sprite trail; the clock runs on sim seconds, holds in a pause and in a photo freeze;
 // a pause keeps the last frame, an empty frame hides it; the noise texture is the periodic one the shaders assume; the core splices into three's own physical shader and the heat system leaves it alone;
-// embers follow speed and the particles switch; the light rides above the ball; then mutations that must each break it
+// embers follow speed and the particles switch; the light rides above the ball; a ball that has to catch (o.fz under 1) draws no flame, smoulders with its charge, flares as it lights and dies down when it goes out; then mutations that must each break it
 'use strict';
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const ROOT=path.resolve(__dirname,'..');
@@ -47,7 +47,7 @@ const near=(a,b,e)=>Math.abs(a-b)<=(e===undefined?1e-6:e);
 
 function suite(X){
  const T=X.THREE,F=X.FIC,R=X.BALL_R,P=new T.Vector3(0,R,0);
- const ball=()=>({key:'fire',hot:0});
+ const ball=()=>({key:'fire',hot:0,fz:1});
  const inst=i=>{const A=X.FIRE.A;return {a:A.aA.array.slice(i*4,i*4+4),b:A.aB.array.slice(i*4,i*4+4),c:A.aC.array.slice(i*4,i*4+4),d:A.aD.array.slice(i*4,i*4+4)};};
  const step=(b,v,n,dt)=>{for(let i=0;i<n;i++){X.fireFeed('fire',P,v,dt||1/60,b,null);X.fireUpdate(dt||1/60);}};
 
@@ -73,8 +73,9 @@ function suite(X){
  const sh={uniforms:{},vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader};
  X.FIRE.core.onBeforeCompile(sh);
  ok(sh.vertexShader.indexOf('vFiP=position;')>0,'the core reads the ball\'s own space (it rolls with the ball)');
- ok(sh.fragmentShader.indexOf('float fiS=')>0&&sh.fragmentShader.indexOf('roughnessFactor=mix(roughnessFactor')>0&&sh.fragmentShader.indexOf('normal=normalize(abs(det)')>0&&sh.fragmentShader.indexOf('totalEmissiveRadiance+=fiRamp')>0,
-  'all four splices land in r128\'s physical shader');
+ ok(sh.fragmentShader.indexOf('float fiS=')>0&&sh.fragmentShader.indexOf('roughnessFactor=mix(roughnessFactor')>0&&sh.fragmentShader.indexOf('normal=normalize(abs(det)')>0&&sh.fragmentShader.indexOf('totalEmissiveRadiance+=(fiRamp')>0,
+  'all four splices land in three\'s physical shader');
+ ok(sh.fragmentShader.indexOf('*uChg;')>0&&sh.uniforms.uChg===X.FIRE.cu.uChg,'the core\'s glow is scaled by the charge');
  ok(sh.uniforms.uT===X.FIRE.u.uT&&sh.uniforms.uNz===X.FIRE.u.uNz,'the core shares the flame\'s clock and noise');
  const cm=X.FIRE.core;cm.emissive.setHex(0x112233);
  X.ballHeatSet({traverse:f=>f({isMesh:true,material:cm})},1);
@@ -132,7 +133,7 @@ function suite(X){
  step(b,new T.Vector3(),1);
  X.fireFeed('classic',P,new T.Vector3(),1/60,b,null);
  ok(!X.fireOwns(b),'a slot that stops burning gives its trail back');
- const sb={m:{position:P},t:{trail:'#fff'},fs:{on:true}};X.sprites[0].visible=false;
+ const sb={m:{position:P},t:{trail:'#fff'},fs:{on:true,ign:1}};X.sprites[0].visible=false;
  X.spawnTrail(sb);
  ok(X.sprites[0].visible===false,'spawnTrail skips a burning ball');
  sb.fs.on=false;X.spawnTrail(sb);
@@ -178,6 +179,40 @@ function suite(X){
  for(let i=0;i<60;i++){X.fireFeed('fire',P,new T.Vector3(),1/60,bl,l);X.fireUpdate(1/60);}
  ok(l.intensity>F.light.base*(1-F.light.flicker)-1e-6&&l.intensity<F.light.base*(1+F.light.flicker)+1e-6,'then flickers round its base');
 
+ // --- the charge ---
+ const CH=F.charge;
+ const cold={key:'fire',hot:0,fz:0};X.FIRE.n=0;
+ X.fireFeed('fire',P,new T.Vector3(),1/60,cold,null);
+ ok(X.FIRE.n===0&&!X.fireOwns(cold),'a cold fireball draws no flame and keeps its trail');
+ X.fireUpdate(1/60);
+ ok(near(X.FIRE.cu.uChg.value,CH.seam,1e-6),'its seams glow at charge.seam');
+ const lc=new T.PointLight();X.fireFeed('fire',P,new T.Vector3(),1/60,cold,lc);X.fireUpdate(1/60);
+ ok(lc.intensity===0,'and it gives no light');
+ const ch={key:'fire',hot:0,fz:0.5};step(ch,new T.Vector3(200,0,0),6);step(ch,new T.Vector3(-150,0,0),1);
+ ok(ch.fs.fl===0,'a hard hit on a cold ball does not flare');
+ const ecount=(fz)=>{const e={key:'fire',hot:0,fz:fz};step(e,new T.Vector3(F.embers.ref,0,0),5);X.SP.length=0;step(e,new T.Vector3(F.embers.ref,0,0),60);return X.SP.length;};
+ const e0=ecount(0),e5=ecount(0.6),e1=ecount(1);
+ ok(e0===0&&e5>0&&e5<e1,'it smoulders with its charge ('+e0+' cold, '+e5+' at 0.6, '+e1+' alight)');
+ const half={key:'fire',hot:0,fz:0.5};X.fireFeed('fire',P,new T.Vector3(),1/60,half,lc);X.fireUpdate(1/60);
+ ok(near(X.FIRE.cu.uChg.value,CH.seam+(1-CH.seam)*0.5,1e-6),'the seams warm with the charge');
+ ok(lc.intensity>0&&lc.intensity<=F.light.base*0.5*CH.glow*(1+F.light.flicker)+1e-6,'and the light');
+ X.BL.length=0;half.fz=1;step(half,new T.Vector3(),1);
+ ok(half.fs.fl>0.9&&X.BL.some(q=>q[0]===1),'it lights with a full flare and a ring off the pitch');
+ ok(M.visible,'and draws its flame');
+ step(half,new T.Vector3(),Math.ceil(F.flame.ign*60)+2);
+ ok(near(half.fs.ign,1,1e-6),'catching over flame.ign');
+ X.BL.length=0;step(half,new T.Vector3(),1);
+ ok(X.BL.length===0,'it flares once, not every frame alight');
+ half.fz=0;step(half,new T.Vector3(),Math.ceil(CH.out*60*0.5));
+ ok(half.fs.ign>0.2&&half.fs.ign<0.8,'when it goes out the flame dies down, not at once');
+ step(half,new T.Vector3(),Math.ceil(CH.out*60)+2);
+ X.FIRE.n=0;X.fireFeed('fire',P,new T.Vector3(),1/60,half,null);
+ ok(half.fs.ign===0&&X.FIRE.n===0&&!X.fireOwns(half),'then it is gone and the trail is back');
+ X.S.phase='replay';
+ const gc={key:'fire',hot:0,fz:0.3};X.FIRE.n=0;X.fireFeed('fire',P,new T.Vector3(50,0,0),1/60,gc,null);
+ ok(X.FIRE.n===0,'a replay ghost the footage shows cold is cold');
+ X.fireUpdate(0);X.S.phase='play';
+
  // --- off ---
  F.on=false;const bo=ball();X.FIRE.n=0;
  X.fireFeed('fire',P,new T.Vector3(),1/60,bo,null);X.fireUpdate(1/60);
@@ -202,19 +237,29 @@ const MUT=[
  ['const k=fresh?1:1-Math.exp(-d*F.turn);','const k=1;','the flame snaps round'],
  ['const k=fresh?1:1-Math.exp(-d*F.turn);','const k=fresh?1:0;','the flame never swings'],
  ['s.L+=(Math.min(BALL_R*(F.rest+sp*F.len),F.maxLen)-s.L)*k;','s.L+=(BALL_R*(F.rest+sp*F.len)-s.L)*k;','no length cap'],
- ['if(d>0&&s.nf>2&&dv>FIC.flare.dv)','if(d>0&&dv>FIC.flare.dv)','a fresh ball flares'],
- ['if(d>0&&s.nf>2&&dv>FIC.flare.dv)','if(d>0&&s.nf>2&&dv>0)','any change flares'],
+ ['if(d>0&&s.nf>2&&dv>FIC.flare.dv&&s.lit)','if(d>0&&dv>FIC.flare.dv&&s.lit)','a fresh ball flares'],
+ ['if(d>0&&s.nf>2&&dv>FIC.flare.dv&&s.lit)','if(d>0&&s.nf>2&&dv>0&&s.lit)','any change flares'],
  ['s.fl=Math.max(0,s.fl-d*FIC.flare.decay);','','the flare never settles'],
  ['if(!FIC.on||!FIRE.mesh||FIC.types.indexOf(key)<0)','if(!FIC.on||!FIRE.mesh)','every ball burns'],
  ['if(S.phase===\'pause\'&&!n){FIRE.dt=0;return;}','','a pause hides the flame'],
  ['FIRE.u.uT.value=(FIRE.u.uT.value+FIRE.dt)%1000;','FIRE.u.uT.value=(FIRE.u.uT.value+rdt)%1000;','the clock runs on the frame'],
  ['M.visible=n>0;','M.visible=true;','an empty frame still draws'],
- ['s.ign=S.phase===\'replay\'?1:0;','s.ign=0;','a replay ghost catches from cold'],
+ ['s.ign=S.phase===\'replay\'&&lit?1:0;','s.ign=0;','a replay ghost catches from cold'],
  ['s.off.set(s.off.x%256,s.off.y%256,s.off.z%256);','','the offset runs away'],
- ['function fireOwns(b){return !!(b&&b.fs&&b.fs.on&&FIRE.mesh);}','function fireOwns(b){return false;}','a fireball keeps the sprite trail'],
- ['if(l)fireLight(s,p,l);','','the light is never driven'],
+ ['function fireOwns(b){return !!(b&&b.fs&&b.fs.on&&b.fs.ign>0.01&&FIRE.mesh);}','function fireOwns(b){return false;}','a fireball keeps the sprite trail'],
+ ['function fireOwns(b){return !!(b&&b.fs&&b.fs.on&&b.fs.ign>0.01&&FIRE.mesh);}','function fireOwns(b){return !!(b&&b.fs&&b.fs.on&&FIRE.mesh);}','a cold fireball drops its trail'],
+ ['if(l)fireLight(s,p,l,Math.max(s.ign,cold*CH.glow));','','the light is never driven'],
+ ['if(l)fireLight(s,p,l,Math.max(s.ign,cold*CH.glow));','if(l)fireLight(s,p,l,s.ign);','a charging ball gives no light'],
  ['l.position.set(p.x,p.y+L.up,p.z);','l.position.set(p.x,p.y,p.z);','the light sits inside the ball'],
- ['s.em+=lerp(E.rate[0],E.rate[1],clamp(sp/E.ref,0,1))*d*s.ign;','s.em+=E.rate[0]*d*s.ign;','embers ignore speed'],
+ ['s.em+=lerp(E.rate[0],E.rate[1],clamp(sp/E.ref,0,1))*d*e;','s.em+=E.rate[0]*d*e;','embers ignore speed'],
+ ['if(d>0)fireShed(s,p,sp,d,Math.max(s.ign,cold*CH.smoulder));','if(d>0)fireShed(s,p,sp,d,s.ign);','a charging ball does not smoulder'],
+ ['lit=!(BT&&BT.charge)||(o.fz||0)>=1','lit=true','a cold fireball burns'],
+ ['if(lit&&!s.lit&&d>0)fireIgnite(s,p);','','it lights with no flare'],
+ ['if(d>0&&s.nf>2&&dv>FIC.flare.dv&&s.lit)','if(d>0&&s.nf>2&&dv>FIC.flare.dv)','a cold ball flares on a hit'],
+ ['s.lit=lit;\n if(d>0)s.nf++;',' if(d>0)s.nf++;','it flares every frame alight'],
+ [':Math.max(0,s.ign-d/Math.max(0.01,CH.out));',':0;','the flame goes out at once'],
+ ['if(FIRE.chg>=0)FIRE.cu.uChg.value=lerp(FIC.charge.seam,1,FIRE.chg);','','the seams ignore the charge'],
+ ['if(s.ign>0.001&&FIRE.n<FIC.max){','if(FIRE.n<FIC.max){','a cold ball draws a flame slot'],
  ['if(!cfg.particles||typeof vfxLive!==\'function\'||!vfxLive())return;\n const E=','if(typeof vfxLive!==\'function\'||!vfxLive())return;\n const E=','particles off still sheds'],
  ['d[o+1]=R[((y+17)&255)*N+((x+37)&255)];','d[o+1]=R[((y+16)&255)*N+((x+37)&255)];','the noise is not periodic'],
  ['m.userData.fireCore=true;','','the heat system rewrites the core'],

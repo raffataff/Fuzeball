@@ -171,7 +171,7 @@ const MUT=[
  {n:'rolling on past waits out the lockout',from:"catchEnd(r,why==='past'||why==='slow'?0:CA.cd,'side:'+why)",to:"catchEnd(r,CA.cd,'side:'+why)"},
  {n:'a dead ball is waited on for ever',from:'else if(sp<SD.minV*0.5)why=\'slow\';else if(ahead<-SD.passed)why=\'past\';',to:'else if(ahead<-SD.passed)why=\'past\';'},
  {n:'it never gives up on a ball that has gone past',from:'else if(sp<SD.minV*0.5)why=\'slow\';else if(ahead<-SD.passed)why=\'past\';',to:'else if(sp<SD.minV*0.5)why=\'slow\';'},
- {n:'the side branch is gone from catchStep',from:"if(r.catPh==='side'){sideStep(r,best);return;}",to:''},
+ {n:'the side branch is gone from catchStep',from:"if(r.catPh==='side'){sideStep(r,best,D);return;}",to:''},
  {n:'a lifted ball is still waited on',from:'if(rb.scored)why=\'scored\';else if(p.y>AIC.lowY)why=\'lifted\';else if(r.force)why=\'force\';else if(r.catT>SD.abortT)why=\'time\';',to:'if(rb.scored)why=\'scored\';else if(r.force)why=\'force\';else if(r.catT>SD.abortT)why=\'time\';'},
  // the cushion
  {n:'no cushion at all',from:'if(!r.catCush&&quick&&',to:'if(false&&quick&&'},

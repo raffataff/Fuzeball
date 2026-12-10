@@ -82,8 +82,8 @@ function bindUI(){
     $('lgForfeit').classList.add('hidden');
     // gotoMenu tears the match down and restores the kit/table from S.lg.prevKit; cupRecord/lgRecord run first (both read S.lg, which gotoMenu clears)
     const fl=goalTarget();
-    if(S.lg&&S.lg.cup){S.score=[0,fl];cupRecord(1);gotoMenu();openCup();}
-    else{S.score=[0,fl];lgRecord(1);gotoMenu();openLeague();}
+    if(S.lg&&S.lg.cup){S.score=[0,fl];S.lg.ob=null;cupRecord(1);gotoMenu();openCup();}
+    else{S.score=[0,fl];S.lg.ob=null;lgRecord(1);gotoMenu();openLeague();}
   };
  $('btnForfeitCancel').onclick=()=>{$('lgForfeit').classList.add('hidden');togglePause();};
  $('winTabMatch').onclick=()=>{msWinTab('match');Au.ui('tab');};   // post-match sheet tabs (js/matchstats.js)

@@ -38,14 +38,60 @@ function footClamp(lx,ly,s,o){
  }
  o[0]=cx;o[1]=cu*s;return o;
 }
+// --- rounded toe (CONFIG.physics.footRound): the toe face as an arc along the rod (z), through the flat face at z 0, `sag` back at ±bz ---
+// box-local frame of the toe edge: from its top corner (ax, au) along it (dx, du) for L, out of it (nx, nu); arc radius R, sin of its half-span s0
+const _ft={on:false,ax:0,au:0,dx:0,du:0,nx:0,nu:0,L:0,R:0,sag:0,s0:0,bz:0};
+function footToe(bz){
+ const FR=CONFIG.physics.footRound,T=_ft;
+ T.on=!!(FR&&FR.on&&FR.sag>0&&bz>0);if(!T.on)return T;
+ const q=footQuad(),ex=q[4]-q[2],eu=q[5]-q[3],L=Math.hypot(ex,eu);
+ T.ax=q[2];T.au=q[3];T.dx=ex/L;T.du=eu/L;T.nx=-eu/L;T.nu=ex/L;T.L=L;T.bz=bz;
+ T.sag=Math.min(FR.sag,bz);T.R=(bz*bz+T.sag*T.sag)/(2*T.sag);T.s0=bz/T.R;
+ return T;
+}
+// box-local (lx, u toe-ward, lz) with |lz| <= bz in front of the arc (in the sliver the rounding cut off the box)
+function footToeOut(T,lx,u,lz){
+ const t=(lx-T.ax)*T.nx+(u-T.au)*T.nu,z=Math.min(Math.abs(lz),T.bz);
+ return t>-(T.R-Math.sqrt(T.R*T.R-z*z));
+}
+// closest point of the rounded toe face (the arc swept along the toe edge, its corners the side creases) to box-local (lx, u, lz); o = [lx, u, lz]
+const _ftO=[0,0,0];
+function footToeClamp(T,lx,u,lz,o){
+ o=o||_ftO;
+ const px=lx-T.ax,pu=u-T.au,s=clamp(px*T.dx+pu*T.du,0,T.L),ct=px*T.nx+pu*T.nu+T.R,dist=Math.hypot(ct,lz);
+ let tc,zc;
+ if(ct>0&&Math.abs(lz)<=T.s0*dist){tc=ct/dist*T.R-T.R;zc=lz/dist*T.R;}else{tc=-T.sag;zc=lz<0?-T.bz:T.bz;}
+ o[0]=T.ax+T.dx*s+T.nx*tc;o[1]=T.au+T.du*s+T.nu*tc;o[2]=zc;return o;
+}
+// a point inside the foot (section x [-bz, bz]): depth past its nearest face, that face's outward normal box-local in o (lx, ly world-x-signed, lz); <0 = outside
+const _fiO=[0,0,0];
+function footInside(lx,ly,lz,s,bz,o){
+ o=o||_fiO;const q=footQuad(),u=ly*s,f=(lx-q[0])/(q[4]-q[0]);
+ if(!(f>=0&&f<=1&&u<=q[3]+(q[5]-q[3])*f&&u>=q[1]+(q[7]-q[1])*f))return -1;
+ const mx=(q[0]+q[2]+q[4]+q[6])/4,mu=(q[1]+q[3]+q[5]+q[7])/4,T=footToe(bz);
+ let bd=bz-Math.abs(lz);o[0]=0;o[1]=0;o[2]=lz<0?-1:1;
+ for(let i=0;i<8;i+=2){
+  if(i===2&&T.on){   // the toe edge: depth under the arc, normal along its radius
+   const ct=(lx-T.ax)*T.nx+(u-T.au)*T.nu+T.R,dist=Math.hypot(ct,lz),dd=T.R-dist;
+   if(dist>1e-9&&dd<bd){bd=dd;o[0]=T.nx*ct/dist;o[1]=T.nu*ct/dist*s;o[2]=lz/dist;}
+   continue;
+  }
+  const ax=q[i],au=q[i+1],j=(i+2)&7,ex=q[j]-ax,eu=q[j+1]-au,L=Math.hypot(ex,eu);let nx=eu/L,nu=-ex/L;
+  if((mx-ax)*nx+(mu-au)*nu>0){nx=-nx;nu=-nu;}   // face the normal away from the section's middle
+  const dd=(ax-lx)*nx+(au-u)*nu;
+  if(dd<bd){bd=dd;o[0]=nx;o[1]=nu*s;o[2]=0;}
+ }
+ return bd;
+}
 // the leg capsule's length as a fraction of the arm: a tapered foot ends it at the box's top (else the shin pokes out past the heel face)
 function footLegT(){const P=CONFIG.physics;return P.footTaper&&P.footTaper.on?clamp((P.arm*P.footT+P.footBoxOff.x-P.footBox.x)/P.arm,0,1):1;}
 // the section as a mesh (rod-local: x toe-ward for s = kickDir, y up the leg), grown by pad (debug / sizer wireframes)
 function footGeo(s,pad){
- const g=new THREE.BoxGeometry(1,1,1),a=g.attributes.position,q=footQuad(),B=CONFIG.physics.footBox;pad=pad||0;
+ const B=CONFIG.physics.footBox,T=footToe(B.z),g=new THREE.BoxGeometry(1,1,1,1,1,T.on?8:1),a=g.attributes.position,q=footQuad();pad=pad||0;
  for(let i=0;i<a.count;i++){
-  const x=a.getX(i),y=a.getY(i),top=y>0,toe=x*s>0,w=toe?(top?q[3]:q[5]):(top?q[1]:q[7]);
-  a.setXYZ(i,(w+(toe?pad:-pad))*s,(top?1:-1)*(B.x+pad),Math.sign(a.getZ(i))*(B.z+pad));
+  const x=a.getX(i),y=a.getY(i),zf=a.getZ(i)*2,top=y>0,toe=x*s>0,zr=Math.abs(zf)*B.z;
+  const w=(toe?(top?q[3]:q[5]):(top?q[1]:q[7]))-(toe&&T.on?T.R-Math.sqrt(T.R*T.R-zr*zr):0);   // the toe recedes along the arc
+  a.setXYZ(i,(w+(toe?pad:-pad))*s,(top?1:-1)*(B.x+pad),zf*(B.z+pad));
  }
  a.needsUpdate=true;g.computeVertexNormals();return g;
 }

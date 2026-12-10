@@ -5,7 +5,7 @@ const CONFIG = {
 
   /* ---- logo ----------------------------------------------------------- */
   logo:{
-   src:'assets/fuzeball_render_tc_cycles_2K.png',  // path to the logo image
+   src:'assets/fuzeball_logo.png',     // path to the logo image (FUZEBALL alone, trimmed)
    width:460,                       // max width in px
    glow:'#5090ff',                  // glow colour for the drop-shadow + pulse
    glowSize:28,                     // base glow spread (px)
@@ -37,7 +37,7 @@ const CONFIG = {
   match:{
   countIn:3.6,      // opening countdown length (s)
   recount:1.5,      // countdown length after a goal/out
-  goalHold:2.0,     // 'goal' celebration phase before re-count (s)
+  goalHold:4.0,     // 'goal' celebration phase before re-count (s)
   goalSlowmo:0.15,  // time-scale during that phase (slow-mo)
   outHold:1.5,      // pause after a ball goes out (s)
   warnT:5          // clock turns red and each second lands as a tick in the last N seconds
@@ -164,6 +164,9 @@ matchStats:{
 /* ---- procedural goal net shape (cosmetic only) ----------------------- */
  goalNet:{ bevel:{ r:1.8, segs:4 }, cell:1.6, backInset:0.98,
   wedge:{roof:2.7,hem:.25,cell:1.55,radius:.047,cord:0xeee1c5,binding:0x682c3a,
+   tables:[ 'classic', 'arena' ],   // tables that show the rope net; the rest keep the team-tinted cage
+   noBrace:[ 'arena' ],             // tables whose goal walls stand where the outside brace runs (it would poke through)
+   corner:{ r:2.2, fade:2.7, drop:0.42 },   // the top front corners bend round the posts' curve (classic frame centreline r ~2.2, top 9.78); fade = depth back to a square corner, drop = front edge below goalH
    give:{ spread:32, poke:34, max:3.2, hz:9, damp:2.6, back:0.8 } } },   // the cloth: dent size (higher = wider), a poke's speed per unit of bulge, the most it gives, ring rate (rad/s), ring decay (1/s), share of the leaving ball's speed it springs back with
 
 /* ---- rod sets (models.js loadRodSet) ----------------------------------- */
@@ -290,15 +293,16 @@ matchStats:{
  /* ---- core physics --------------------------------------------------- */
 physics:{
    ballR:1.6, rodH:7.50, playerH:-6.90, arm:6.90, grav:450,   // arm, prad and the foot box are fitted to the figurines at their playerModel scales (~0.876)
-   prad:0.66,                      // leg capsule radius: the figurines' legs are about 1.3 thick front to back (a tapered foot box ends it at the box's top, footLegT)
+   prad:0.95,                      // leg capsule radius: the figurines' legs are about 1.3 thick front to back (a tapered foot box ends it at the box's top, footLegT)
    head:{ len:2.0, r:1 },        // head capsule: pivot to len up the body, radius r (tops of the heads 2.3-3.9 above the rod, ~1.1 round); null = no head
    footT:1.0,                      // arm-fraction from pivot to foot centre (1 = at the foot)
-   footBox:{x:1.75,y:1.38,z:1.1},   // foot box half-extents: x along leg, y perpendicular, z along rod
+   footBox:{x:1.75,y:1.38,z:1.25},   // foot box half-extents: x along leg, y perpendicular, z along rod
    footTaper:{on:true, topToe:0.1, topHeel:0.1, toe:0.6, heel:0.56},   // the box's toe-heel faces lean in toward the sole (trapezium section): insets from footBox.y at the top and at the sole; on:false = the plain box
+   footRound:{on:true, sag:0.3},   // the toe face is an arc along the rod, `sag` back at the foot's ±z corners: higher = a ball off the foot's centre leaves at a wider angle; kick contact only (the pin and AI reach read the flat box); on:false = the flat face
    footBoxOff:{x:-1.17,y:0.4},    // foot box centre offset from foot-base, rod-local: the box runs 3.98..7.48 down the leg, its sole 0.02 over the pitch (the drawn soles sit -0.03..0.13)
    footBoxReach:1.0,                // multiplier on BALL_R for foot contact distance (lower = tighter)
    footJitter:0,                // random velocity nudge after a foot hit (stops perfect oscillations)
-   subMin:3, subMax:16, subTravel:0.2,  // adaptive substep bounds and target travel per step (PHYS_Q overrides by cfg.physQuality)
+   subMin:3, subMax:16, subTravel:0.1,  // adaptive substep bounds and target travel per step (PHYS_Q overrides by cfg.physQuality)
    floorRest:0.32,                        // vertical restitution off the floor
    floorRestCut:1.5,                        // below this upward speed the bounce dies to 0
    floorHitSnd:25,                        // |v.y| above this plays a floor tap
@@ -323,19 +327,25 @@ physics:{
 
    /* ---- rod kick + motion ---------------------------------------------- */
 kick:{
-   raiseA:-1.3, raiseLerp:25, dropLerp:25, // lift-men angle + settle rates
+   raiseA:-1.3, raiseLerp:15, dropLerp:15, // lift-men angle + settle rates
    padAngleLerp:40,                // right-stick angle smoothing (0 = direct 1:1, no easing)
-   userSpeed:80,                  // slide speed of the player-driven rod (u/s)
+   userSpeed:90,                  // slide speed of the player-driven rod (u/s)
    aiOwnMult:1.,                // slide-speed multiplier for AI rods on the user's team
    boostHitMult:2.50, freezeMult:0.1, // power-up multipliers: boost (hit impulse, strikes only), freeze (speed)
    boostSwingW:8,                 // boost powers a pad-stick swing only while it turns the leg forward faster than this (rad/s); kicks and player shots always
    // the swings themselves, and their restitution, are CONFIG.swings
    rest:0.1,                      // bounce off the foot with no swing on; higher = a livelier touch
    stickA:0.85,                   // leg angle of a fully pushed right stick
-   grip:0.5,                     // fraction of the foot's velocity lerped into the ball on contact
-   slidePush:0.56,
-   sideRest:0.1,                 // bounce off a man's side face (a ball rolling along the rod); a front touch stays at `rest`
+   grip:0.6,                     // fraction of the foot's velocity lerped into the ball on contact
+   slidePush:0.6,
+   sideRest:0.05,                 // bounce off a man's side face (a ball rolling along the rod); a front touch stays at `rest`
    sideDot:0.7,                   // a contact is a side face when its normal is at least this far along the rod (z)
+   wallPinch:{on:true,            // a ball against a side wall stops a foot sliding into it (physics.js wallPinch); on a flat-walled table only (the bowl's crease lifts it)
+      tol:0.05,         // the ball counts as on the wall within this of it (u)
+      k:0.3,            // pop speed along x per u/s of slide the ball took off the foot
+      up:0.25,          // share of the pop that hops it off the pitch
+      max:18,           // pop speed ceiling (u/s)
+      minV:4},          // a slide slower than this only stops (u/s)
    rearDot:0.3,                   // a contact is the back of a man when its normal points at least this far backward (dir-relative x)
    rearCarry:0,                   // share of the rod's slide the back of an unposed man hands a ball: 0 = it is left behind, 1 = dragged along as before
    capRest:0.6,                   // bounce off the leg (the shin above the foot box); the foot keeps `rest`
@@ -347,17 +357,15 @@ kick:{
       on:true,
       knee:0.82,     // speed under this fraction of the ceiling is passed through UNCHANGED
       base:0.62,     // ceiling at base str
-      str:0.16,      // ...moved this far either way at str 0 / str 10
+      str:0.16,      // ...raised this far at str 10
+      strLow:0.30,   // ...lowered this far at str 0: higher = weak rods shoot softer
       sweet:0.20,    // a clean centre strike earns this much more ceiling
-      shot:0.75,     // an armed swing adds this x its power trim (r.shotPow-1): a pass lowers the ceiling, a shot or a charge raises it
+      shot:0.75,     // an armed swing adds this x its power trim (r.shotPow-1): a pass lowers the ceiling, a shot raises it
       boost:0.18,    // POWER HITS. Without this its 2.5x impulse is invisible again
       keep:true,     // true = a re-hit by a boot faster than the ball keeps the heading the strike gave it (speed and lift as before); false = every re-hit re-aims it (an off-centre kick comes off straight)
       held:0.9,      // with keep: a clipped contact whose ball arrived at this share of the speed it leaves at or more is a re-hit, and aims nothing (no aim or wall assist)
       min:0.2,      // a contact can never be capped below this...
-      max:1.1,      // ...nor above it. OVER 1 ON PURPOSE
-      // a charge beats the cap, scaled by its worth (r.shotOver); the ball's overspeed only ratchets down (stepBall)
-      charge:0.30,   // ceiling added by a full-worth charge
-      chargeTop:0.30 // ...and how far past `max` that charge may take it
+      max:1.1       // ...nor above it. OVER 1 ON PURPOSE
    },
    // Bonus power for a clean strike in the centre of the foot, scaled by the acc stat.
    sweetSpot:{
@@ -387,17 +395,17 @@ kick:{
    hold:0.26,         // the angle is held until (s)
    drop:0.40,         // the leg is back at rest by (s)
    powFrom:0.001,     // power window opens (s)
-   powTo:0.05,        // power window closes (s)
-   restPower:0.8,    // bounce inside the window: higher = a harder hit
-   rest:0.1,          // bounce outside it
-   pow:0.60,          // impulse trim of the first contact, and its speed ceiling: lower = a softer pass
-   ctl:1.00,          // control: scales the aim assist, and 1-ctl is the spray
+   powTo:0.07,        // power window closes (s)
+   restPower:0.9,    // bounce inside the window: higher = a harder hit
+   rest:0,          // bounce outside it
+   pow:0.9,          // impulse trim of the first contact, and its speed ceiling: lower = a softer pass
+   ctl:0.5,          // control: scales the aim assist, and 1-ctl is the spray
    exert:1,           // stamina charged, in swings (stats.kickFat)
    v:45,              // the AI's assumed flight speed (u/s): how long a receiver holds its pose (catch.recv)
    meet:0.07,         // s from the swing's start to the boot meeting the ball: the AI's run-up sizes its back-off on it (catch.steer.free)
    slideT:0.22        // the AI's run-up keeps its slide this long from the swing's start (s), and budgets the rod's room for it
   },
-  // power + kick, and a wind-up: the shot, player and AI
+  // power + kick: the shot, player and AI
   shoot:{
    windup:0,          // pull-back time (s); 0 = none
    windupA:0,         // pull-back angle; read only with a wind-up
@@ -405,12 +413,12 @@ kick:{
    strikeA:1.1,      // sweep end angle
    hold:0.24,         // the angle is held until (s)
    drop:0.31,         // the leg is back at rest by (s)
-   powFrom:0.001,     // power window opens (s)
-   powTo:0.05,        // power window closes (s)
-   restPower:0.95,    // bounce inside the window: higher = a harder hit
+   powFrom:0,     // power window opens (s)
+   powTo:0.08,        // power window closes (s)
+   restPower:1.0,    // bounce inside the window: higher = a harder hit
    rest:0,          // bounce outside it
-   pow:1.3,           // impulse trim of the first contact, and its speed ceiling (a wind-up multiplies it); past ~1.35 the AI keeper's foot catches more
-   ctl:0.95,          // control: scales the aim assist, and 1-ctl is the spray (swings.spray)
+   pow:1.3,           // impulse trim of the first contact, and its speed ceiling; past ~1.35 the AI keeper's foot catches more
+   ctl:0.15,          // control: scales the aim assist, and 1-ctl is the spray (swings.spray)
    exert:1.5,         // stamina charged, in swings (stats.kickFat)
    v:105,             // the AI's assumed exit speed (u/s): where it reads the opposing rows for a plain shot and a loose ball's lanes
    open:1.5,          // the AI shoots at once on a lane clearing the blockers by this (kickShotPlan's clr: ATT the goal, others past the row ahead); under it the shot waits (ai.kickWorth)
@@ -421,17 +429,6 @@ kick:{
     spread:1.3,       // low-accuracy miss across the mouth: wider = a rookie sprays more
     minAcc:0.25,      // accuracy under which it aims at the middle, not the widest open lane (ai.gapAim)
     sprayMix:0.2      // share of the miss still added onto an open-lane target
-   },
-   // the wind-up (shots.charge builds it): its band, its pull-back, and what it does to the trims by where it was let go
-   charge:{
-    sweetFrom:0.45, sweetTo:0.78,   // the band that pays full power AND full control
-    minFire:0.10,                   // a release under this charge is the shot with no wind-up
-    pullA:-1.15,                    // rod-local wind-up angle at full charge (classic; capped by sweepClips)
-    pullLerp:24,                    // ease rate toward it
-    powMin:1.00, powMax:1.10,       // impulse trim from 0 charge to the sweet band
-    overPow:0.80,                   // …and back down to this by full charge, held too long
-    ctlMin:0.55,                    // control at 0 charge (a snatched shot)
-    overCtl:0.35                    // …and at full overcharge
    }
   },
   // kick from a pin: THE pin pass, player and AI
@@ -444,10 +441,10 @@ kick:{
    drop:0.35,         // the leg is back at rest by (s)
    powFrom:0.03,      // power window opens (s)
    powTo:0.09,        // power window closes (s)
-   restPower:0.7,    // bounce inside the window: higher = a harder hit
+   restPower:0.6,    // bounce inside the window: higher = a harder hit
    rest:0,            // bounce outside it
-   pow:1,             // impulse trim of the first contact, and its speed ceiling: lower = a softer pass
-   ctl:1,             // control: scales the pass assist, and 1-ctl is the spray
+   pow:0.9,             // impulse trim of the first contact, and its speed ceiling: lower = a softer pass
+   ctl:0.5,             // control: scales the pass assist, and 1-ctl is the spray
    exert:0.5,           // stamina charged, in swings (stats.kickFat)
    v:45,              // the AI's assumed flight speed (u/s): how long a receiver holds its pose (catch.recv)
    slideT:0.22,       // the AI keeps its planned slide this long from the swing's start (s), and a rod holds only the slide its room lasts for
@@ -466,12 +463,12 @@ kick:{
    strikeA:0.52,      // sweep end angle: lower = the ball kept down
    hold:0.25,         // the angle is held until (s)
    drop:0.3,          // the leg is back at rest by (s)
-   powFrom:0.03,      // power window opens (s)
-   powTo:0.04,        // power window closes (s)
-   restPower:0.9,     // bounce inside the window: higher = a harder hit
+   powFrom:0,      // power window opens (s)
+   powTo:0.06,        // power window closes (s)
+   restPower:0.6,     // bounce inside the window: higher = a harder hit
    rest:0.01,         // bounce outside it
-   pow:1.15,          // impulse trim of the first contact, and its speed ceiling: higher = a harder shot
-   ctl:0.95,          // control: scales the aim assist, and 1-ctl is the spray (swings.spray: +-0.064 rad at 0.6); 1 = no spray
+   pow:1.1,          // impulse trim of the first contact, and its speed ceiling: higher = a harder shot
+   ctl:0.15,          // control: scales the aim assist, and 1-ctl is the spray (swings.spray: +-0.064 rad at 0.6); 1 = no spray
    exert:1,           // stamina charged, in swings (stats.kickFat)
    cap:0.20,          // speed ceiling added to EVERY contact of the swing (the boot keeps meeting the ball after the first touch); higher = faster but the ball starts to hop; 0 = off
    v:160,             // the AI's assumed exit speed (u/s) of a classic ball: where it reads the opposing rows for a pinned ball's lanes
@@ -491,10 +488,10 @@ kick:{
    back:0.12,         // then eased back to upright over this long (s)
    powFrom:0,         // power window opens (s)
    powTo:0.36,        // power window closes (s): keep it past the turn
-   restPower:0.85,     // bounce inside the window: higher = a harder hit
+   restPower:0.5,     // bounce inside the window: higher = a harder hit
    rest:0.01,         // bounce outside it
-   pow:1.15,          // impulse trim of the first contact, and its speed ceiling: higher = a harder snake
-   ctl:0.95,           // control: scales the aim assist, and 1-ctl is the spray (+-0.064 rad at 0.6); 1 = no spray
+   pow:1.05,          // impulse trim of the first contact, and its speed ceiling: higher = a harder snake
+   ctl:0.15,           // control: scales the aim assist, and 1-ctl is the spray (+-0.064 rad at 0.6); 1 = no spray
    exert:2.7,         // stamina charged, in swings (stats.kickFat)
    carry:1.0,         // share of the slide the ball keeps when let go: 1 = it stays with the man, lower = it trails him (slideK was measured at 1)
    loft:0.8,          // the most a snake's contact launches the ball above the pitch (rad), turned down without losing speed: a ball held deep (4.5+ ahead) is met late in the foot's arc and left at up to 24 degrees, over the bar; null = the raw contact
@@ -520,7 +517,7 @@ kick:{
    bend:0.16,         // the most it bends (rad); the acc stat's aim assist counts if higher
    cone:1.1,          // ...only if the ball is leaving within this angle of him
    minVX:5,           // ...and moving forward at least this fast (u/s)
-   aim:true,          // false = a player's pass leaves unaimed (shots.js shotPassTarget)
+   aim:false,          // false = a player's pass leaves unaimed (shots.js shotPassTarget)
    bendCost:4,        // a player's pass prefers a straighter lane over a clearer one this hard
    pick:1.4           // a player's pass picks only receivers within pick x bend of where the ball leaves (shots.js shotPassPick)
   }
@@ -577,7 +574,7 @@ kick:{
    fwdBack:2.6,      // …and from this near the rod (dir-relative x); a ball from behind stops against the forward foot at 4.85 (recv.angle): keep it inside fwdBack..fwdFront
    touch:0.1,        // the ball is under the foot when the foot box is within this of it (contact tolerance, not reach: the solver leaves a resting ball exactly touching)
    down:0.75,        // …and touches it from above: the contact normal at least this far down (1 = on top, 0.75 = within 41 degrees); a shin, or the foot's side, is not a pin
-   wallDown:0.62,    // at the rail the outside edge of the foot can press down and into the wall
+   wallDown:0.55,    // at the rail the outside edge of the foot can press down and into the wall (the wall holds it in z); an end man at his stop reaches a wall ball at ~0.57-0.6
    yTol:0.6,         // …on the floor (centre no higher than BALL_R + this)
    capV:60,          // relative speed under which a touching ball is caught (the finesse grip slows it first)
    carry:0.9,        // rod slide-speed multiplier while pinned (hold.carry is the loose grip's)
@@ -685,48 +682,6 @@ kick:{
     }
    },
 
-  // the player's wind-up: how it is built, its marker and its tone (the band, pull-back and trims: swings.shoot.charge)
-  charge:{
-   on:true,
- 
-   rate:1.1,          // charge gained per second at a full pull-back / a full hold
-   decay:2.2,         // charge bled per second once the wind-up is abandoned
-   stickBack:0.18,                 // right-stick pull-back depth that counts as a wind-up
-   // power + pull-back, fired by kick: power alone winds up nothing, the rod must go back (raise or stick) and only a kick fires it
-   // false = the old rule: power alone winds up, letting go fires
-   needRaise:true,
-   grace:0.09,                     // s after letting the wind-up go that a kick still fires it (keys lift a frame apart)
-   blockAt:0.30,                   // wind-up shortfall (asked minus got) that reads as "no room to swing"
-   blockLerp:9,                    // how fast that reading eases in and out — a rolling ball must not strobe it
-   tapMax:0.11,                    // 'kick'/'both': a press shorter than this is the pass
-   trem:{amp:0.055, hz:34},        // overcharge tremble — DISPLAY ONLY (see the banner in shots.js)
-   holdT:0.42,                     // how long the marker holds its verdict after the wind-up ends
-   holdRise:5.5,                   // …and how far it lifts away from the rod while that settles
-   
-   bandCol:['#8fa6c8','#ffd24d','#ff3b3b','#7d8796'],
-   text:{
-    on:true,                       // the words. Colour alone teaches the band once you know it;
-    inMatch:false,                 //   the words are for LEARNING it, so Training and Trials only
-    dur:0.85,
-    labels:['TOO EARLY','CLEAN STRIKE','OVERCOOKED','NO ROOM']
-   },
-   
-   tone:{
-    on:true,
-    vol:0.10, curve:0.75, attack:0.020, release:0.090,   // voice level, its shaping and its smoothing
-    f0:110, f1:300,                    // tension sine, glides up with the charge
-    fifthVol:0.055,                    // the fifth above it, faded in across the sweet band
-    noiseVol:0.045, nf0:200, nf1:1500, // air bed + the lowpass sweep that opens it
-    overDetune:0.055, wobHz:6.5, wobDepth:0.30,  // overcooked: a flat fifth and an audible unsteadiness
-    markVol:0.055, markA:0.030, markD:0.22, markFHi:880, markFLo:330,  // band edges — a soft bloom, never a blip
-    fireMin:0.08,                      // release quieter than this makes no discharge sound at all
-    
-    bodyVol:0.17, bodyF0:150, bodyF1:52, bodyD:0.26,     // the weight
-    airVol:0.13,  airF0:2100, airF1:420, airD:0.34, airA:0.014,   // the discharge
-    snapVol:0.13, snapF:3400, snapD:0.045, snapQ:3.0     // the clean-strike reward, sweet band only
-   }
-  },
-
   // keyboard & mouse: the modifiers are buttons, so each is a full-depth axis (POWER = RT, FINESSE = LT); keys in CONFIG.binds
   kbm:{
    on:true,
@@ -745,7 +700,7 @@ kick:{
    rodNext:  ['ArrowRight','KeyD','WheelDown'],
    kick:     ['Space','Mouse0'],
    raise:    ['ShiftLeft','Mouse2'],
-   power:    ['ShiftRight', 'KeyE'],     // hold WITH raise: wind up · kick fires (CONFIG.shots.charge.needRaise)
+   power:    ['ShiftRight', 'KeyE'],     // hold: kick shoots
    finesse:  ['ControlRight', 'KeyQ'],   // hold: sticky boot, with raise: the pin, with kick: the forward pin; not Right Alt (Alt+Space is the Windows menu, AltGr reads as Ctrl+Alt)
    rod1:['Digit1'], rod2:['Digit2'], rod3:['Digit3'], rod4:['Digit4'],
    guide:    ['KeyB'],
@@ -782,14 +737,14 @@ kick:{
  /* ---- AI behaviour --------------------------------------------------- */
 ai:{
    gkPad:1,                                    // keeper stays within goalHalf + this
-   reactMax:.25,                               // longest reaction latency the ball-history ring covers (s)
+   reactMax:.15,                               // longest reaction latency the ball-history ring covers (s)
    ttaMax:0.8,                                 // only lead the ball's z if it arrives within this (s); foresee off only
    // foresee: where the ball will cross the rod (friction, side walls), brought up to now from the late view, and the man that can get there
    foresee:{
       on:true,            // false = the old lead (z + vz x tta x pred inside ttaMax, the nearest man by aim alone)
       near:0.35,          // a ball due within this (s) is led the full pred share
       wall:true,          // fold the guess off the side walls (wallRest)
-      turn:0.25,          // the guess's error is redrawn once the seen heading turns this far (rad)
+      turn:0.15,          // the guess's error is redrawn once the seen heading turns this far (rad)
       byDiff:{
          rookie:{ see:0.35, far:0.9, farK:0.3, err:0.3 },
          pro:   { see:0.7,  far:1.4, farK:0.6, err:0.12 },
@@ -813,7 +768,7 @@ ai:{
    heldFwd:{
       on:true,          // false = hold forward during the swing only, no persistent evade
       xFront:5.2,       // drop-sweep x-window ahead of the rod
-      xBack:2.9,        // drop-sweep x-window behind the rod
+      xBack:3.9,        // drop-sweep x-window behind the rod
       zMargin:0.01,      // extra z-depth of the zone beyond footBox.z + BALL_R
       maxSpeed:50,      // only evade balls slower than this
       abortT:.25        // release the evade after this long (s)
@@ -824,13 +779,13 @@ ai:{
    footTrapSlow:38.0,                         // ball speed under this counts as pinned
    footTrapZ:1.9,                            // ball within this z of a foot counts as at the foot
 
-   // sweep: would turning the leg knock a ball toward our own goal? (the AI's guards and the player's charge pull-back)
+   // sweep: would turning the leg knock a ball toward our own goal? (the AI's guards and the player's back pin)
    sweep:{
       on:true,          // false = turn into the ball regardless
       samples:4,        // arc samples along the turn
       sweepT:0.12,      // seconds the turn takes, used to move the ball along the arc
       pad:0.15,         // extra contact slop beyond BALL_R x footBoxReach
-      clampSteps:10,    // steps the charge pull-back is walked in
+      clampSteps:10,    // steps a guarded turn back is walked in
       pushDot:0.2       // how goalward the impulse must be to count as a knock-back
    },
    // pass: a covered ball given to a mate ahead with a better shot (swings.pass / pinPass; the bend toward him swings.passAssist)
@@ -897,6 +852,27 @@ ai:{
       deepD:0.3,          // a ball this close is inside the box, where the normal is undefined, so it counts regardless
       behindRel:-0.6      // slide guard: ball centre this far behind the rod, i.e. behind the box's rear face
    },
+   // wall pop: a still ball against a side wall beside an end man's foot, where no pin or swing reaches it (ai.js wallPopStep): step off, let it drop, set the foot, slide back into it so the wall pinch (kick.wallPinch) pops it out along the wall
+   wallPop:{
+      on:true,
+      maxV:1.5,           // a ball slower than this along the pitch (u/s)
+      bailV:6,            // knocked faster than this before going back in ends it (u/s)
+      tol:0.4,            // its centre within this of the wall line (u)
+      relMin:-2.0,        // the strip beside the man (dir-relative x): the pin holds it past either end
+      relMax:3.35,
+      split:1.0,          // a ball behind this pops backward (the back pin takes it), past it forward...
+      fwdMax:2.0,         // ...up to this: further ahead pops back too (from 2.3 a forward pop ran on past every rod's reach)
+      lead:0.8,           // the foot's centre this far past the ball, on the side away from the pop (u)
+      maxA:0.75,          // the most the leg tilts to set that (rad; past ~0.8 the foot rides over the ball)
+      gap:1.0,            // the foot's face this far off the ball while it drops (u)
+      dropT:0.15,         // down and still this long before going back in (s)
+      inV:12,             // fastest slide back in (u/s): the pop leaves at kick.wallPinch.k x the slide
+      land:[-3.5,4.5],      // where a back / forward pop should come to rest (dir-relative x): inside the wall pin's reach (~-1.9 back, 3.3..5.6 ahead)
+      roll:1.85,          // u a popped ball rolls per u/s it leaves at (measured on the classic pitch)
+      inT:0.6,            // going back in this long with no pop ends it (s)
+      abortT:2.5,         // the whole move (s)
+      cd:1.0              // re-entry lockout after a move that did not pop it (s)
+   },
    // retrieve: a slow ball behind a man's heel or under the row: side (slide clear), lift, over (onto its z), pin (or the drop); every step forward of the ball
    retrieve:{
       on:true,
@@ -907,7 +883,7 @@ ai:{
       enterRel:-0.55,     // ball at least this far behind the rod (dir-relative x); keep past backGuard.behindRel (-0.6) or a ball between them is nobody's (the guard freezes the kick's slide)
       exitRel:-0.3,       // a live action hands back once the ball has rolled this far forward
       backMax:6.90,        // not deeper than this: past it the boot can't get over the ball
-      crossRel:-2.8,      // a ball this far behind or more is out of reach of a boot sliding past, so `side` may cross its lane
+      crossRel:-2.8,      // a ball this far behind or more is out of reach of a boot sliding past; nearer, `side` crosses its lane (past the slide stop) with the leg up and forward
       reach:1.0,          // some man must be able to slide within this of the ball's z
       alignZ:0.35,        // offset error allowed before lowering the foot
       slideV:3,          // greatest sideways speed allowed when lowering onto the ball
@@ -984,7 +960,16 @@ ai:{
          cushionD:3.0,    // ...but never from further off than this (a quick ball would take the rod through its whole slide before it was caught)
          cushionSlack:2,  // the rod can match a ball up to its own speed plus the pin's reach plus this
          cushionW:10,      // ...at the ball's speed less this, so it still closes on the man at this speed
-         cushionRoom:2    // slide left to run along in that direction
+         cushionRoom:2,   // slide left to run along in that direction
+         // play: a tapped ball rolling to a forward leg is played as it comes, not only pinned: while it is clear of every foot the men come down, the receiver to shoot it or the pair to work it as a tic-tac (tictac.roll)
+         play:{
+            on:true,
+            kick:{rookie:0.2, pro:0.45, legend:0.55},   // share of such rolls the receiver goes down for and shoots as it arrives, when a shot is open where it meets him (drawn once a roll)
+            tt:{rookie:0.3, pro:0.5, legend:0.5},       // share worked as a tic-tac instead, where a foot squares onto its depth (hitAngle: about 4.4 ahead at most; drawn once a roll)
+            every:0.1,     // s between looks while it rolls
+            lowT:0.25,     // the leg needs this long to come down from the lift before the ball reaches the receiver's foot (s); nearer, it is pinned as before
+            angle:0        // rod-local pose the leg waits at for the shot (0 = the rest the swing starts from)
+         }
       },
       // meet: a slow ball along the row no man will roll into: the men go up and the nearest man slides to it slowly enough for the pin
       meet:{
@@ -1019,7 +1004,8 @@ ai:{
          minD:5,          // the man it is sent to is at least this far off in z...
          maxD:27,         // ...and no further (the defence's two men are 24 apart)
          room:4,          // slide left to run that way (the rod moves a few units in the tap, the brake and the cushion)
-         drift:2,         // z the receiving man drifts along with it while it cushions the ball: where the lane is judged
+         make:2.5,        // short of that room (an end man at the stop), the ball is carried out wide until there is room + this, then tapped (0 = it waits)
+         drift:2,        // z the receiving man drifts along with it while it cushions the ball: where the lane is judged
          releaseV:0.92,   // let go once the rod slides at this share of its carry speed
          run:6,           // the slide the run asks for; the rod brakes at the release
          maxChain:1,      // taps in a row on one possession
@@ -1073,6 +1059,43 @@ ai:{
             lift:0.9,      // a ball lying against a foot (no pin reaches it): the leg turns this far away from it (rad) before the man steps off
             liftGo:0.7     // ...and the slide starts once it is this far up (rad); the foot clears the ball by ~0.5 there
          }
+      },
+      // drag: a held (or loose: drag.loose) ball with no shot open is let go, the man steps off it, squares his foot's side on it (the hit's step-off and squaring: hit.restV..aimT),
+      // drags it along the row, brakes with the leg going back, slides onto it with the leg up and fires the plain shot (swings.shoot) from the lift
+      drag:{
+         on:true,
+         roles:['ATT','MID','DEF'],
+         share:{rookie:0.15, pro:0.35, legend:0.35},   // share of back holds with no shot open that try it, drawn once a hold (a number or by difficulty)
+         lane:false,       // true: a held ball goes only toward a side whose lane opens after the drag (prep, gain); false = toward the better lane, open or not
+         minHold:0.15,     // a pin is held this long before it may start one (s)
+         // loose: a ball not pinned, in tic-tac range (the side of a foot squares on it), with no shot open where it lies, is dragged by the nearest man that can stand off it on the side it goes from (a man on it steps off either way)
+         loose:{
+            on:true,
+            lane:false,    // as drag.lane: false = toward the better lane, open or not
+            maxV:4.5,      // lying there (u/s; hit.loose.maxV is the tic-tac's)
+            share:{rookie:0.15, pro:0.35, legend:0.35},   // share of the chances taken (a number or by difficulty); the rest go on to the loose tic-tac / hit
+            every:0.3      // s between draws; keep under ai.kickWorth.wait (rookie 0.4) or the held kick fires first
+         },
+         dist:3,           // how far the ball is dragged (u)
+         rollT:0.12,       // ...and rolls on at the drag's speed while the leg goes back (s): where the shot's lane is judged
+         prep:0.5,         // that lane clears the blockers by this much more than swings.shoot.open
+         gain:1.0,         // ...and by this much more than the lane where it is held
+         pad:0.1,          // z gap between the side of the foot and the ball where the man stands before the drag (u): small, so it is pushed, not hit
+         dragV:15,         // slide speed of the drag (u/s): the ball leaves along the row at about this, and the man has to catch it up before it leaves his reach
+         ramp:0.15,        // the slide builds up to dragV over this long (s): higher = a softer first touch
+         dragT:0.7,        // the drag is given this long (s)
+         lose:2.5,         // ...and ends early once the ball has run this far ahead of the foot (u)
+         sep:10,           // while the leg goes back the rod slides on this much slower than the ball (u/s): the gap opens without the man falling far behind
+         lift:-1.15,       // rod-local angle the leg turns back to: further back = a faster swing
+         upTol:0.15,       // the leg is back once within this of lift (rad)
+         backT:0.3,        // ...given this long (s)
+         guard:true,       // the back guard holds the lift short of a ball it would hit (false = the leg turns back whatever it meets)
+         lead:0.03,        // the man lines up on where the ball will be this long ahead (s)
+         alignZ:0.6,       // ...and fires once within this of that spot (u), the aim offset included (swings.shoot.aim)
+         open:1.0,         // the shot fires on a lane clearing the blockers by this (kickShotPlan's clr, or ai.lanes.clear, the higher)
+         overT:0.5,        // the slide onto the ball is given this long to find the shot (s); then the ball is left to the side catch
+         abortT:3.0,       // the whole move (s)
+         cd:2.0            // a rod that has played one does not again for this long (s)
       },
       // tictac: a held ball with no shot open is bounced between two neighbouring men squared on its depth, reading the rows each way; a lane open commits a strike
       tictac:{
@@ -1184,6 +1207,7 @@ ai:{
          upTol:0.12,      // the leg is up once it is within this of recv.lift.angle
          alignZ:0.5,      // the man is over the ball within this z...
          slideV:18,       // ...and sliding slower than this (the pin takes a ball only at a small speed relative to the rod)
+         railV:0.5,       // the wall pin's carry infield lets go once the rod slides slower than this (u/s): the held ball leaves with that slide, toward the wall it rolls back onto it
          downT:0.7,       // the leg is given this long to take it
          abortT:4.0,      // the whole action (s)
          // ahead: a forward hold played with a swing: let go, slide off, the leg down at rest, slide back so the boot is behind it
@@ -1208,7 +1232,8 @@ ai:{
       // late: a hold past holdT plays a move that works the ball instead of waiting on a lane
       late:{
          moves:true,      // the pull and the tic-tac are played whatever their draws (use / share), the tic-tac past its time-out cooldown
-         shot:false       // true = the old way: a still shot through any lane past ai.lanes.clear (fired into a man that closes it)
+         shot:false,      // true = the old way: a still shot through any lane past ai.lanes.clear (fired into a man that closes it)
+         stuckT:1.0       // a hold still unplayed this long past holdT shoots anyway (a forward hold: the snake or a re-seat); null = it waits for the whistle
       },
       // keep: a ball re-pinned by the rod that just lost it is the same possession (the pull's and the walk's tries, the draws, the hold's age carry on); played (a swing) ends it
       keep:{on:true, t:2.0, d:6},   // within t s of the last held step and d u of where it was held; off = every pin a fresh hold (the re-pin loop)
@@ -1251,7 +1276,7 @@ ai:{
             acc:1.5,       // ...and x its acceleration
             burstT:0.5,    // the burst's time limit (s)
             tries:2,       // plays a hold may make before the ordinary carry
-            fwd:['ATT'],   // roles that also pull a forward hold the snake shoots, fired as the snake on the burst ([] = back pins only; [red, blue] for duels)
+            fwd:['ATT'],   // roles that also pull a forward hold the snake shoots, fired as the snake on the burst ([] = back pins only; [[red], [blue]] for duels)
             fwdMinV:6      // ...fired at this slide or faster (the snake carries any slide; a push needs push.minV)
          }
       },
@@ -1364,7 +1389,7 @@ ai:{
             on:true,         // false = a free pass is kicked where the rod stands, whatever lane it was judged on
             relMin:3.0,      // the ball is at least this far ahead of the rod (nearer, the foot's side drags it and the heading is erratic)
             relMax:5.0,      // ...and no further (past it the pass swing does not reach)
-            maxBall:8,       // ...and slower than this (u/s); the run takes ~0.5 s
+            maxBall:20,       // ...and slower than this (u/s); the run takes ~0.5 s
             standing:0.12,   // a pass this close to straight (rad) is kicked as it stands
             fireMax:0.8,        // given up once the man is predicted this far past the ball when the boot arrives (units)
             back:1.5,        // run-up beyond what the speed's own acceleration needs (units)
@@ -1440,7 +1465,7 @@ ai:{
    // goal cover: the keeper's and DEF's shadows (the goal line each body hides) fitted for the smallest, evenest gaps
    cover:{
       on:true,            // false = both sit on the ball→goal line (defend above)
-      mouth:0.95,          // fraction of goalHalf that counts as open mouth (the ball's width keeps it off the posts)
+      mouth:0.98,          // fraction of goalHalf that counts as open mouth (the ball's width keeps it off the posts)
       tMin:0.35,          // a man nearer the ball than this fraction of the way to goal is shaded as if this far out (close up, the ball can be sidestepped)
       nomAhead:25,        // ball behind the defence: assume the shot comes from this far in front of the DEF (a turnover, then a shot from their ATT or MID rod)
       nomZ:0.8,           // …at this fraction of the ball's z
@@ -1461,10 +1486,10 @@ ai:{
       // the keeper's and DEF's eyes on the ball's z: a ball the attacker carries sideways is shadowed, not seen through the reaction smoothing
       track:{
          on:true,          // false = the cover reads the ball through the reaction smoothing like every other rod
-         inc:true,         // a ball already coming at the rod is read this way too (false = only a ball that is not: held, carried, rolling along the row)
+         inc:false,        // a ball already coming at the rod is read this way too (false = only a ball that is not: held, carried, rolling along the row)
          react:0.35,       // share of the difficulty's react smoothing the covering rods see the ball's z through
-         lead:1,           // share of the lag that leaves (reaction delay + that smoothing) they stand ahead of a moving ball, x the difficulty's pred
-         flight:0,         // …plus where a shot fired now would cross their rod (0 = where the ball is: the cover's shadows already take every angle from it)
+         lead:0.5,           // share of the lag that leaves (reaction delay + that smoothing) they stand ahead of a moving ball, x the difficulty's pred
+         flight:0.5,         // …plus where a shot fired now would cross their rod (0 = where the ball is: the cover's shadows already take every angle from it)
          shotV:110,        // speed that flight is timed at (u/s)
          carry:0.65        // share of the ball's sideways speed a shot keeps
       },
@@ -1474,9 +1499,9 @@ ai:{
          tol:1.0,          // a man this near the line (u) holds it: room left for the jostle
          read:1,           // cost per u past tol in the holder read, against a goal chance of 1 (higher = harder rule)
          commit:true,      // a rod fitted against a held ball stands on its fit whatever its iq roll (false = a low-iq rod commits only dumbBias of it); [red, blue] for a duel
-         cover:0           // the same in the loose-ball cover, against its squared open gaps (u²); 0 = off (20 flipped the pair 16 u between holders as a ball swept across)
+         cover:1           // the same in the loose-ball cover, against its squared open gaps (u²); 0 = off (20 flipped the pair 16 u between holders as a ball swept across)
       },
-      slide:1.3,          // the keeper's and DEF's slide speed and acceleration while covering, x the difficulty's (a player carries the ball at 64 u/s)
+      slide:1.6,          // the keeper's and DEF's slide speed and acceleration while covering, x the difficulty's (a player carries the ball at 64 u/s)
       grid:2,             // search step (u), halved down to refine
       refine:0.25,
       every:0.04          // re-solve cadence (s)
@@ -1484,17 +1509,17 @@ ai:{
    // rod view: the other team's rods seen as they were rt ago (x k), carried on toward where they were heading
    rodView:{
       on:true,           // shipped off (the late reader lost every duel); [red, blue] for a duel (the team that reads)
-      k:0.2,                // share of rt the view lags
-      lead:0.5              // share of that lag a seen slide is carried on for, never past the target it was heading for then
+      k:0.1,                // share of rt the view lags
+      lead:0.2              // share of that lag a seen slide is carried on for, never past the target it was heading for then
    },
    // strike reaction: after an opponent's hit the AI sees the ball where it was heading before it, for the difficulty's rt (x the reaction stat)
    jolt:{
-      on:true,            // false = the ball is seen through the plain reaction delay only; [red, blue] for a duel
+      on:false,            // false = the ball is seen through the plain reaction delay only; [red, blue] for a duel
       v:35                // a rod contact that changes the ball's speed by more than this in one step is a strike (u/s)
    },
    // Reading the holder: the keeper and DEF stand against the shots a held ball can become, not against the ball (a shot beats any reaction)
    read:{
-      on:true,            // false = the cover fits against the ball where it is; [red, blue] for a duel
+      on:false,            // false = the cover fits against the ball where it is; [red, blue] for a duel
       hold:{
          roles:['ATT','MID'],   // opposing rows whose held ball is read
          vx:12,           // a ball slower than this along the table (u/s)…
@@ -1527,9 +1552,9 @@ ai:{
       jostle:{
          on:true,            // false = they stand on the fit; [red, blue] for a duel
          roles:['ATT', 'MID'],      // holds by these opposing rows are jostled against
-         amp:{rookie:2,pro:2.5,legend:3.0},     // furthest a spot may be from the fit (u)
-         every:{rookie:[0.25,0.5],pro:[0.15,0.35],legend:[0.12,0.3]},   // seconds between fresh spots
-         step:1.0,           // a fresh spot is at least this far from the last (u)
+         amp:{rookie:0.8,pro:1.2,legend:1.50},     // furthest a spot may be from the fit (u)
+         every:{rookie:[0.25,2.5],pro:[0.15,2.35],legend:[0.12,2.3]},   // seconds between fresh spots
+         step:0.5,           // a fresh spot is at least this far from the last (u)
          n:7,                // spots tried across the fit ± amp
          slack:0.01          // goal chance a spot gives away over the best spot tried for its weight to fall to 1/e (higher = wider, less careful moves)
       },
@@ -1541,7 +1566,7 @@ ai:{
       // bait: leave the opponent's favourite lane open, then close it as they shoot (lost AI duels)
       bait:{
          p:{rookie:0,pro:0,legend:0},        // chance per hold
-         leave:0.15,      // weight left on the bait lane while baiting
+         leave:0,      // weight left on the bait lane while baiting
          take:4,          // weight on it once the defence jumps
          at:[0.6,0.95],   // jump at this share of the opponent's usual hold time…
          t0:0.9,          // …taken as this before any shot is seen (s)
@@ -1609,7 +1634,7 @@ ai:{
    // --- active rods + anti-jitter ---------------------------------------
    hands:4,                                   // rods per team the AI moves at once (not a cap on human seats)
    pairCommit:0.3,                            // min seconds a rod stays active before it can be swapped
-   manHyst:1.4,                               // z-units a different man must beat the current one by to steal aim
+   manHyst:3.2,                               // z-units a different man must beat the current one by to steal aim
    retargetDead:0.01,                          // z the desired slide must differ by before re-aiming
    errLerp:7.0,                               // rate the wandering aim error drifts to its new target (per s)
    slideAccel:600,                            // AI rod slide acceleration cap (u/s²), × the difficulty's acc
@@ -1744,6 +1769,13 @@ ai:{
       teamParts:['kit_leo'],hairParts:['kit_leo_hair'],
       explosionSrc:'assets/animations/leo_explosion.glb'
    },
+   {id:'manTank',name:'Tank',blurb:'Tough and relentless',
+      src:'assets/fuzeball_manTank.glb',scale:0.89, rodY:8.63,
+      mug:'assets/renders/render_tank_mugshot.png',
+      renderTop:140,
+      teamParts:['kit_tank'],hairParts:['kit_tank_hair'],
+      explosionSrc:'assets/animations/tank_explosion.glb'
+   },
 
    // WOMEN
    {id:'womanMaria',name:'Maria',blurb:'Determined and strong',
@@ -1861,6 +1893,13 @@ ai:{
        teamParts:['kit_ada'],hairParts:[],
        explosionSrc:'assets/animations/ada_explosion.glb'
        },
+     {id:'alienKang',name:'Kang',blurb:'Fierce and formidable',
+       src:'assets/fuzeball_alienKang.glb',scale:0.89, rodY:8.63,
+       mug:'assets/renders/render_kang_mugshot.png',
+       renderTop:129,
+       teamParts:['kit_kang'],hairParts:[],
+       explosionSrc:'assets/animations/kang_explosion.glb'
+       },
     {id: 'animalAzlar', name: 'Azlar', blurb: 'Fierce and loyal',
       src: 'assets/fuzeball_animalAzlar.glb', scale:0.87, rodY:8.63,
       mug: 'assets/renders/render_azlar_mugshot_arena_cutout.png',
@@ -1886,8 +1925,8 @@ ai:{
   // Customize and New League figure pickers: groups in this order; a model in none of them shows in a last OTHER group
   squads:[
    { name:'Robots',    ids:['cyborg','deltaborg','irnman','mechaMan'] },
-   { name:'Earth',     ids:['manrichie','manDeano','manLeo','womanMaria','womanSasha','womanKimi','womanSandy','womanTalia','womanTanya','womanFaye'] },
-   { name:'Aliens',    ids:['womanZaneesh','alienTamirok','alienGrimlot','alienKatum','alienKodus','alienZargon','alienZorloth','alienDrako','alienAda'] },
+   { name:'Earth',     ids:['manrichie','manDeano','manLeo','manTank','womanMaria','womanSasha','womanKimi','womanSandy','womanTalia','womanTanya','womanFaye'] },
+   { name:'Aliens',    ids:['womanZaneesh','alienTamirok','alienGrimlot','alienKatum','alienKodus','alienZargon','alienZorloth','alienDrako','alienAda','alienKang'] },
    { name:'Wildcards', ids:['rocko','animalAzlar'] }
   ],
   // Customize's turntable (and the New League preview): figure 3.4 units tall on a plinth whose top is y=0
@@ -1952,9 +1991,9 @@ ai:{
    //   speed = slide speed (u/s), err = aim wander, cd = kick cooldown multiplier, aim = accuracy, iq = smart-choice chance
    //   rt = reaction to an opponent's strike (s, CONFIG.ai.jolt): a club player ~0.25, a fast pro ~0.2, the fastest humans ~0.16
    //   acc = slide acceleration × ai.slideAccel (rods.js rodAcc); a stop from top speed takes speed² / (2 × 600 × acc) u
-  rookie:{speed:45,acc:0.5,react:.18,err:0.35,range:5.8,pred:.55,cd:0.85,aim:.6,iq:.48,reactDelay:.062,rt:.25},
-  pro:   {speed:65,acc:1.6,react:.12,err:0.15,range:6.3,pred:.85,cd:.55,aim:.8,iq:.75,reactDelay:.045,rt:.20},
-  legend:{speed:80,acc:2.5,react:.075,err:.05, range:6.6,pred:0.98,cd:.20,aim:.98,iq:.98,reactDelay:.035,rt:.16}
+  rookie:{speed:60,acc:0.95,react:.18,err:0.25,range:5.8,pred:.55,cd:0.85,aim:.6,iq:.48,reactDelay:.042,rt:.21},
+  pro:   {speed:75,acc:1.6,react:.12,err:0.12,range:6.3,pred:.85,cd:.55,aim:.8,iq:.75,reactDelay:.025,rt:.14},
+  legend:{speed:85,acc:2.5,react:.075,err:.05, range:6.6,pred:0.98,cd:.20,aim:.98,iq:.98,reactDelay:.015,rt:.10}
  },
 
  // ---- rod stats (league builds) ----
@@ -1976,6 +2015,11 @@ ai:{
   iq:.15,             // multiplier on the difficulty's iq roll, ±15%/pt
   predIq:.06,         // ball anticipation: scales the pred lead ±6%/pt of iq
   predFloor:.7,       // …floor on that scale, so low-iq rods still lead the ball
+  // Kick Off: every AI rod plays its team's difficulty build, teammates of a human too; a human-held rod stays at base
+  diffBuild:{
+   on:true,
+   rookie:2, pro:5, legend:8   // every stat at this level, or {spd,str,acc,ctl,rea,sta,iq} per stat (missing = base)
+  },
   // Stamina channel A — the clock: a uniform ramp over the match.
    fatStart:30, fatEnd:180,   // seconds where fatigue starts / reaches full
    fatMax:.25,        // slow-down at a fully tired rod; sta scales the rate of tiring (stTire), not this depth
@@ -2010,8 +2054,8 @@ ai:{
     simK:.5,              // how steeply a stat edge shifts per-goal probability (logistic)
     // silverware, one per tier; `trophy.id` is the art key (assets/renders/render_trophy_<id>_cycles.webp, _thumb.webp, tools/trophy-alpha.mjs)
     divisions:[            // tier order: 0 bottom .. 2 top
-      {name:'Sunday League', base:2, diff:'pro',   aiBudget:[5,10], room:'open',  skin:'sundayLeague',  table:'classic',  pitch:'deck', trophy:{id:'sunday',  name:'Sunday League Trophy',   col:'#b9c6da'}},
-      {name:'Pro League',    base:4, diff:'pro',      aiBudget:[5,10], room:'moon',   skin:'proLeague',  table:'classic',  pitch:'moon', trophy:{id:'pro',     name:'Pro League Cup',        col:'#d9a55e'}},
+      {name:'Sunday League', base:2, diff:'rookie',   aiBudget:[2,7], room:'open',  skin:'sundayLeague',  table:'classic',  pitch:'deck', trophy:{id:'sunday',  name:'Sunday League Trophy',   col:'#b9c6da'}},
+      {name:'Pro League',    base:4, diff:'pro',      aiBudget:[4,8], room:'moon',   skin:'proLeague',  table:'classic',  pitch:'moon', trophy:{id:'pro',     name:'Pro League Cup',        col:'#d9a55e'}},
       {name:'Premier League',base:5, diff:'legend',   aiBudget:[5,10], room:'arcade',  skin:'premierLeague',  table:'classic',  pitch:'premier_championship', trophy:{id:'premier', name:'Premier Division Trophy', col:'#ffcf4d'}}
     ],
     promoteN:2, relegateN:2,  // top/bottom N swap between divisions each season
@@ -2054,6 +2098,28 @@ ai:{
        '#e040fb','#00e5ff','#b2ff59','#ff3d00','#40c4ff','#eeff41'
     ],
     colClash:80,     // RGB distance below which an AI colour is reassigned off the player's
+    // matchday objectives (js/lgobj.js): optional goals drawn per league fixture and cup tie, paid in upgrade parts on top of the result; none while spectating or after a forfeit
+    objectives:{
+       on:true,
+       per:2,            // objectives drawn per fixture
+       cupTier:2,        // which division's n a cup tie reads (2 = the top tier)
+       // id → label (`#` = n), parts paid (a win pays upWin 3, a stat step costs 1-5), n per division tier [bottom, mid, top], grp (never two from one group), mom (needs CONFIG.moments.on)
+       list:{
+          snake:    {label:'Score with the snake',     parts:1, grp:'kind', mom:true},
+          pinShot:  {label:'Score with a pin shot',    parts:1, grp:'kind', mom:true},
+          curler:   {label:'Bend one in',              parts:1, grp:'kind', mom:true},
+          longRange:{label:'Score from distance',      parts:1, grp:'kind', mom:true},
+          screamer: {label:'Score a screamer',         parts:1, grp:'kind', mom:true},
+          midGoal:  {label:'Score from midfield',      parts:1, grp:'role'},
+          defGoal:  {label:'Score with the defence',   parts:1, grp:'role'},
+          passes:   {label:'Complete # passes',        parts:1, grp:'stat', n:[4,6,8]},
+          onTarget: {label:'Put # shots on target',    parts:1, grp:'stat', n:[6,8,10]},
+          saves:    {label:'Make # keeper saves',      parts:1, grp:'stat', n:[2,3,4], mom:true},
+          first:    {label:'Score first',              parts:1, grp:'flow'},
+          comeback: {label:'Win from behind',          parts:1, grp:'flow'},
+          winBy:    {label:'Win by # or more',         parts:1, grp:'flow', n:[3,3,2]}
+       }
+    },
 /* ---- champions cup (post-season KO for the top-division champion) ----- */
    cup:{
       name:'Champions Cup',
@@ -2184,6 +2250,8 @@ ai:{
  powerups:{
   firstDelay:[9,14], respawn:[11,17], // seconds until first spawn / after a pickup
   boost:10, freeze:8, big:10,          // effect durations (s)
+  // a boosted strike's ball arriving at the top of its speed straight into a man shatters him and flies on through (physics.js manBlast)
+  blast:{ on:true, at:0.95, straight:0.8, own:false, out:8, keep:0.85, label:'BLASTED' },   // share of the ball's maxV it must arrive at, how square on (speed into him / speed), own team's men too, seconds he is gone, speed it keeps, the notice
   floatY:4, floatAmp:0.8, pickR:6,    // hover height, bob amplitude, pickup radius pad
   spin:2.4,                           // idle yaw spin (rad/s); a model's own `spin` overrides it
   area:{x:32,z:22},                   // spawn box (± these)
@@ -2195,8 +2263,8 @@ ai:{
    on:true,                           // false = every pickup uses the procedural gem
 
    boost :{src:'assets/fuzeball_powerup_boost.glb', fit:2.4, scale:1, yaw:0, tilt:0, y:0, glow:0.5, shadow:true},
-   freeze:{src:'assets/fuzeball_powerup_frost.glb', fit:2.4, scale:1, yaw:0, tilt:0, y:0, glow:0.5, shadow:true}
-   // `big` has no entry yet, so it keeps the gem.
+   freeze:{src:'assets/fuzeball_powerup_frost.glb', fit:2.4, scale:1, yaw:0, tilt:0, y:0, glow:0.5, shadow:true},
+   big   :{src:'assets/fuzeball_powerup_big_goal.glb', fit:2.4, scale:1, yaw:0, tilt:0, y:0, glow:0, shadow:true}
   }
  },
 
@@ -2412,7 +2480,7 @@ deadball:{
    // music/ is not a sound id folder: the manifest builder leaves it alone
    music:{
     on:true,
-    menu:'music/fuzeball-galactic-anthem-v2_final.wav',
+    menu:'music/Fuzeball_-_Galactic_Anthem_v2.ogg',
     match:[
      {f:'music/match_drive.ogg',   name:'Drive'},
      //{f:'music/match_strings.ogg', name:'Strings'},
@@ -2475,18 +2543,19 @@ deadball:{
    //   bus = fx|crowd|ui, vol = level, pitch/volJ = random spread per play, send = reverb send (x the room's), gate = shared voice cap with its synth
    //   pRef = impact speed at full level (falls toward pFloor on a pCurve), pPitch = pitch rise soft to hard, exc = crowd lift, syn:false = recorded only
    //   by = the venue part it follows: 'pitch' | 'table' plays <id>_<pitchId> / <id>_<tableId> there when that file exists (tools/soundlab-server.js exports them)
+   //   balls:false = never the <id>_<ballType> takes or the ball's synth settings: every ball sounds the same
    //   lab:true = a Sound Lab take, exported at one shared gain (tools/soundlab/spec.js MIX_GAIN) so the files keep the lab's balance: it plays at its lab level x lab.gain at the speed it was rendered at
    //   (a hit at pAt x pRef, pAtHard for its _hard set; a loop at its `at` on the speed line), vol a trim on that (1 = the lab's balance); pAt / pAtHard / `at` changes need a render (node tools/soundlab-render.mjs)
    // what each sound is lives in the Fuzeball Sound List artifact
    lab:{gain:5.5},                 // every lab:true take: the table's level against the crowd, music and menus
    sounds:{
     // the table
-    ball_kick:   {bus:'fx', vol:1, lab:true, pitch:0.05, volJ:0.1, send:1,   gate:'kick', pRef:90, pFloor:0.15, pCurve:0.8, pPitch:0.08, hardFrom:0.7, pAt:0.45, pAtHard:0.9},
+    ball_kick:   {bus:'fx', vol:1, lab:true, pitch:0.05, volJ:0.1, send:1,   gate:'kick', pRef:90, pFloor:0.15, pCurve:0.8, pPitch:0.08, hardFrom:0.7, pAt:0.45, pAtHard:0.9, balls:false},
     ball_wall:   {bus:'fx', vol:1, lab:true, pitch:0.06, volJ:0.1, send:1,   gate:'wall', pRef:80, pFloor:0.08, pCurve:1, pAt:0.6, by:'table'},
     ball_floor:  {bus:'fx', vol:1, lab:true, pitch:0.06, volJ:0.1, send:1,   gate:'wall', pRef:60, pFloor:0.08, pCurve:1, pAt:0.6, by:'pitch'},
     ball_hit:    {bus:'fx', vol:0.5, pitch:0.06, volJ:0.1, send:1,   gate:'wall', pRef:80, pFloor:0.1,  pCurve:1},    // ball on ball
     ball_post:   {bus:'fx', vol:1, lab:true, pitch:0.02, volJ:0.1, send:1.4, gate:'post', pRef:90, pFloor:0.25, pCurve:0.8, pAt:0.7, by:'table'},
-    ball_goal:   {bus:'fx', vol:1, lab:true, pitch:0.04, volJ:0.08, send:1, syn:false, by:'table'},   // into the goal and down the return
+    ball_goal:   {on:false, bus:'fx', vol:1, lab:false, pitch:0.04, volJ:0.08, send:1, syn:true, by:'table'},   // into the goal and down the return (on:false = silent: the takes clip at the end)
     ball_drop:   {bus:'fx', vol:1, lab:true, pitch:0.04, volJ:0.08, send:1, syn:false, by:'pitch'},   // the serve: fed in, rattling onto the pitch
     rod_bump:    {bus:'fx', vol:0.065, lab:true, pitch:0.06, volJ:0.1, send:0.8, gate:'bump', pRef:80, pFloor:0.12, pCurve:1, pAt:1, syn:false, by:'table'},   // a rod hitting the end of its travel; trimmed 23.6 dB: the lab's raw slam is that far over a kick (its live limiter squashes it)
     // loops (audioMix.loops); the rolls are trimmed 20 dB as one, so their lab slope across speeds stays
@@ -2512,6 +2581,8 @@ deadball:{
     power_hit:   {bus:'fx', vol:0.9, pitch:0.04, volJ:0.08, send:0.8, gate:'power', pRef:120, pFloor:0.5, pCurve:1, syn:false},   // a boosted strike leaves the boot
     boost_on:    {bus:'fx', vol:0.7, pitch:0.03, send:0.6, syn:false},   // a boost lands: the wave runs the rods
     boost_off:   {bus:'fx', vol:0.6, pitch:0.04, send:0.6, syn:false},   // it runs out: the boots pop
+    man_blast:   {bus:'fx', vol:1, pitch:0.05, send:0.9, syn:false},   // a boosted power shot goes through a man and he shatters
+    fire_ignite: {bus:'fx', vol:0.9, pitch:0.04, send:0.7, syn:false},   // the fireball catches fire
     cannon_warn: {bus:'fx', vol:0.7, send:0.5},
     cannon_boom: {bus:'fx', vol:1.0, pitch:0.04, send:1.2},
     // stingers: the Federation's brass and gold
@@ -2567,6 +2638,16 @@ deadball:{
    fire:   
       {name:'FIREBALL',col:0xffad62,em:0xff6600,
       mass:0.9,maxV:400,w:14,trail:'#ff8c3a',light:0xff9c00,markMul:1.5,   // scorches harder than a rubber scuff
+      // it starts cold and catches fire from being played (js/balls.js fireCharge / chargeUpdate): no charge block = always alight
+      charge:{
+         per:0.06, perV:0.0006,   // charge a touch adds (full = 1): flat + per u/s the touch changed its speed (a tic-tac touch ~0.075, a strike ~0.18)
+         gap:0.12,                // s before the same man's touch counts again (one a touch, not one a substep)
+         idle:4, cool:0.1,        // untouched this long, the charge drains this much a second
+         burn:10,                 // s it burns once lit, then goes out and charges again (0 = until it leaves play)
+         surge:1.25,              // the touch that lights it multiplies its speed by this (never past maxV)
+         cap:0.1,                 // per-contact speed ceiling added while it burns (kick.cap: a lit ball is struck harder)
+         label:'ON FIRE'          // the notice when it lights
+      },
       audio:{
          kick:{noiseDur:1.2,noiseFreq:8000,noiseFreqScale:14,noiseVol:.07,noiseVolScale:.05,noiseVolMax:.22,
                beepFreq:1500,beepDur:.6,beepType:'sine',beepVol:.0,beepVolScale:.002,beepVolMax:.0,beepSlide:-80,attack:.08,decay:1.1,},
@@ -2580,7 +2661,7 @@ deadball:{
    },
    cannon: {
       name:'CANNONBALL',col:0x000000,em:0x000000,
-      mass:10,maxV:150,w:50,trail:'#000000',
+      mass:20,maxV:150,w:50,trail:'#000000',
       audio:{
          kick:{noiseDur:.15,noiseFreq:640,noiseFreqScale:4,noiseVol:.003,noiseVolScale:.004,noiseVolMax:.2,
                beepFreq:70,beepDur:.2,beepType:'sine',beepVol:.08,beepVolScale:.005,beepVolMax:.25,beepSlide:-30},
@@ -2677,7 +2758,7 @@ deadball:{
  /* ---- renderer / light transfer -------------- */
  render:{
    toneMapping:'neutral',         // 'none' | 'linear' | 'reinhard' | 'cineon' | 'aces' | 'agx' | 'neutral' (world.js TONEMAP)
-   exposure:1.3,                  // neutral at 1.3 ≈ reinhard at 1.08 in brightness
+   exposure:1.0,                  // neutral at 1.3 ≈ reinhard at 1.08 in brightness
    roomLight:{ gain:1.15, reach:3, decay:2, minDist:20, max:0 },
    roomLightPool:{ pad:{point:1,spot:1,dir:0}, max:12, shadow:{point:1,spot:2,dir:0} },
    
@@ -2770,14 +2851,14 @@ deadball:{
       bg:0x100d12, fog:[260,690],
       sky:{src:'assets/rooms/arcade/sky/starport',rot:0},
       hemi:{sky:0xd4cac1,ground:0x89695a,int:0.78,on:false},
-      dir:{color:0xeaae90,int:0.53,pos:[154,171,8],on:true,shadow:false,shadowInt:1},
+      dir:{color:0xeaae90,int:1.52,pos:[-81,153,0],on:true,shadow:true,shadowInt:1},
       env:{shell:0x473d4b,panels:[[0xffd79b,-250,16,-40,184,56],[0x7ce9f0,-46,28,-236,128,54],[0xf49ac4,114,22,-227,105,40],[0xffeed6,-26,130,89,156,44],[0xb3c0c7,237,37,85,104,60]]},
       lights:[
-        {type:'spot', pos:[-101,92,74], look:[-28,-1,-3], color:0xffebcc, int:149, dist:221, decay:0.75, angle:0.49, penumbra:0.53, shadow:true, shadowInt:0.9},
+        {type:'spot', pos:[-101,92,74], look:[-28,-1,-3], color:0xffebcc, int:355, dist:221, decay:0.75, angle:0.49, penumbra:0.53, shadow:false, shadowInt:0.9},
         {type:'spot', pos:[-145,20,-47], look:[-205,-28,-50], color:0xffb762, int:104, dist:152, decay:0.7, angle:0.98, penumbra:0.65},
         {type:'spot', pos:[-54,51,-173], look:[-41,-43,-118], color:0x53e4ec, int:17.7, dist:240, decay:0.6, angle:1.04, penumbra:0.62},
         {type:'spot', pos:[105,56,-175], look:[118,-43,-124], color:0xfd82ba, int:39, dist:109, decay:0.65, angle:1.18, penumbra:0.65},
-        {type:'spot', pos:[101,92,74], look:[28,-1,-3], color:0xffebcc, int:149, dist:221, decay:0.75, angle:0.49, penumbra:0.53, shadow:true, shadowInt:0.9}
+        {type:'spot', pos:[101,92,74], look:[28,-1,-3], color:0xffebcc, int:183, dist:230, decay:0.8, angle:0.49, penumbra:0.53, shadow:true, shadowInt:0.9}
       ],
       bakedProps:[
         {prop:'fuzeballArcadeStool', at:[
@@ -2927,7 +3008,7 @@ deadball:{
   ai:0.55,          // strength share of an AI rod's hit (the player's own hits land hardest)
   sweet:0.25,       // strength added by a clean centre strike
   hitstop:{
-   on:true,
+   on:false,          // false = the old positional freeze (CONFIG.camera.hitstop)
    ms:[22,62],      // real-time freeze of the sim at the weakest and the strongest hit (ms)
    min:0.75,        // strength under this gets no freeze
    gap:0.12         // real s after a freeze ends before another may start
@@ -2961,10 +3042,10 @@ deadball:{
    flash:{ life:0.07, size:[1.4,3.4], power:1.4 }                            // the flash billboard at the contact
   },
   sound:{
-   on:true,                                     // a designed low body under the lab's kick take; the rest of the table ducks under a player's hit
-   body:{ f:115, low:46, d:[0.06,0.13], v:0.4 },   // thump: start / end pitch (Hz), length weakest..strongest (s), level at full strength
-   knock:{ f:720, d:0.03, v:0.12, q:1.3 },          // mid knock: band centre (Hz), length, level, filter Q
-   crack:{ from:0.6, f:3300, d:0.02, v:0.16, q:0.9 },   // a hard strike's crack, from this strength up
+   on:true,                                     // a kick drum + snare under the lab's kick take, the same for every ball; the rest of the table ducks under a player's hit
+   floor:0.4,                                   // level share of the weakest hit (1 = every hit at full)
+   kick:{ f:170, low:46, sweep:0.06, d:[0.2,0.34], v:0.9, click:0.2, drive:3 },   // kick drum: start / end pitch (Hz), pitch drop time (s), length weakest..strongest (s), level, beater click level, saturation (higher = fatter)
+   snare:{ f:195, low:165, tone:0.35, d:[0.09,0.17], v:0.5, hi:4200, mid:1700, q:0.6 },   // snare: shell pitch start / end (Hz), shell level share, rattle length weakest..strongest (s), level, wire band centres (Hz), band Q
    ai:0.6,                                      // level share of these layers on an AI rod's hit
    send:0.4,                                    // reverb send of the layers
    duck:{ depth:0.6, hold:0.08, rel:0.25 }      // a player's hit: loops and AI rod bumps dip this far for hold s, back over rel s
@@ -2998,6 +3079,20 @@ deadball:{
    amber:0xf0b24a,              // the boards' own colour
    speedT:4, goalT:5,           // s a shot's speed / the GOAL scroll stays up
    scroll:16                    // dots per second a scroll moves
+  },
+  siren:{                        // goal sirens: a beacon either side of each goal on the end wall; a goal spins that end's pair and dims the room
+   on:true,
+   at:[61.2,11,15.5],           // the +x pair: x, base y, z either side of the goal (the -x pair mirrors)
+   tables:{ circuit:[61.2,16.2,15.5] },   // table id -> its own `at`
+   r:0.7, h:1.3, base:0.4,     // dome radius, dome height, base height (u)
+   baseCol:0x1e2026, glass:0x4a2420,   // the base, an unlit dome
+   col:null,                    // lit colour; null = the scoring team's
+   T:null,                      // s it spins, the fade out inside it; null = match.goalHold
+   spin:7.5,                    // rad/s
+   beam:{ len:24, r:4.5, gain:0.5, soft:2.5, n:2, tilt:0.08 },   // the sweeping beams: length, end radius (u), brightness, edge softness (higher = a thinner core), how many, tipped down (rad)
+   glow:1.6, flash:5,           // the lit dome's emissive, plus this while a beam faces the camera
+   dim:0.62,                    // the room's lights fall by this share while a pair spins (0 = no dim)
+   fade:{ in:0.12, out:0.7 }    // s
   },
   lines:{
    on:true,
@@ -3054,10 +3149,10 @@ deadball:{
    lightReach:0.89,   // a glow's cutoff as a share of its asked radius: fx lights have no distance falloff (decay 0), this window fits r128's linear one
    warmMatch:true, // true = compile every fx a match can fire before kickoff
    // the goal blast: particles and the screen flash (shake, spin, slow-mo, line flood live in CONFIG.feel.goal / CONFIG.show); the scored ball always plays on into the net
-   goalFx:{ on:false,
+   goalFx:{ on:true,
     lights:true,       // the goal lights flash in the team colour, blast or not
     sound:true,        // keep the goal stinger + crowd (Au.goal) when off
-    net:{ grav:180, rest:0.22, floorRest:0.3, fric:2.2, poke:4, life:1.6, sink:14,   // the ball in the net: gravity, share of speed the side walls and roof give back, floor bounce, roll friction (1/s), impact speed that pokes the cloth, s before it drops out, drop speed (u/s) through the tray
+    net:{ grav:180, rest:0.22, floorRest:0.3, fric:2.2, poke:4, life:1.6, sink:14, keep:true,   // the ball in the net: gravity, share of speed the side walls and roof give back, floor bounce, roll friction (1/s), impact speed that pokes the cloth, s before it drops out, drop speed (u/s) through the tray, keep = it stays in the net through the celebration (drops out only while play goes on: multi-ball)
      soft:{ k:1400, c:30, max:3.2, fric:3 } },   // the back of the net: spring (a 150 u/s ball sinks ~2 u), damping (higher = deader), deepest it gives (u), drag on a ball sliding across it (1/s)
    },
 
@@ -3090,14 +3185,16 @@ deadball:{
      punch:1
     },
 
-    cannon:{
-     core:{ size:[9,17], life:0.2, power:3 },
-     puffs:{ n:6, size:[6,20], life:[0.6,1.15], power:1.0, spread:[1,8] },
-     ring:{ size:40, life:0.95, power:0.85 },
-     sparks:{ n:170, speed:[30,130], drag:[1.1,2.0], life:[0.7,1.8], size:[0.12,0.26], tail:0.05, power:3.4 },
-     embers:{ n:50, speed:[4,22], life:[1.2,2.8], size:[0.4,0.9], power:1.4 },
-     light:5.8,
-     punch:1.7
+    cannon:{   // kept small and short: the man it kills shatters under it and must be seen breaking up
+     core:{ size:[4,8], life:0.15, power:3 },
+     body:{ size:[7,12], life:0.3, power:0.7 },   // the fireball round the core
+     puffs:{ n:3, size:[3,8], life:[0.35,0.6], power:0.8, spread:[1,4] },
+     ring:{ size:22, life:0.6, power:0.5 },
+     sparks:{ n:70, speed:[25,90], drag:[1.1,2.0], life:[0.5,1.3], size:[0.12,0.24], tail:0.05, power:3.0 },
+     embers:{ n:16, speed:[4,18], life:[1.0,2.2], size:[0.35,0.7], power:1.2 },
+     flash:{ col:'#ff8a2a', peak:0.18, dur:0.3 },   // the screen flash
+     light:3.2,
+     punch:0.9
     },
 
     impact:{ on:true, min:34, full:95, n:[4,14], speed:[10,36], life:[0.22,0.5], size:[0.09,0.16], power:2.6 },   // sparks off a hard hit on a wall or post
@@ -3171,7 +3268,7 @@ deadball:{
 
    /* ---- boost: a power hit you can see (js/boost.js) ---------------------------------------
       A boosted rod's strike that leaves fast: a flash, a ring and sparks off the ball, a small camera punch, and a gold comet behind the ball.
-      Speeds are units/s (a plain kick leaves at ~87, a charged one ~121), sizes table units. */
+      Speeds are units/s (a plain kick leaves at ~87), sizes table units. */
    boost:{
     on:true,                 // false = boost raises the hit and shows nothing
     col:0xfff04d,            // the boost colour (the pickup's)
@@ -3184,9 +3281,11 @@ deadball:{
     trail:{ life:1.4, min:30, fade:0.5, scale:1.35, streaks:2, glints:1, power:3.0, size:[0.14,0.3], streakSize:[0.2,0.4], tail:0.07 },   // the comet: how long it lasts (x0.7 to 1.2 with the hit), the slowest ball that still sheds it, the last seconds it fades over, how much bigger the trail sprite grows, dashes and twinkles a frame, the dash length
     punch:{ k:0.35, gap:0.5 },   // camera punch at full speed (a goal is 1), seconds between punches per team
     light:5.3,               // a pooled light pulse at full speed (0 = none)
+    blast:{ flash:{ life:0.12, size:[3,6], power:2.0 }, sparks:{ n:22, speed:[30,85], life:[0.3,0.7], size:[0.12,0.24], power:3.2, cone:0.6 }, punch:0.5, light:4 },   // a power shot through a man (powerups.blast): a small flash and sparks thrown along the shot where he stood, kept small so his shatter reads
 
     /* the state: while a team is boosted its boots glow, its handle knobs go gold, a wave runs its rods at pickup and the glow stutters out at the end */
-    glow:{ max:11, size:7, power:2.4, fwd:0.6, up:1.4, lift:1.8, rise:0.18, breath:0.22, hz:1.5 },   // one soft point a boot: its size, brightness, where on the boot (ahead of / above the foot base), how far it is drawn toward the camera so the boot does not hide it, seconds to light, how much it breathes and how fast
+    glow:{ max:11, size:4.2, power:2.2, at:{ down:0.6, fwd:0.5 }, lift:1.2, rise:0.18, breath:0.22, hz:1.5,   // one soft point a boot: its size, brightness, where on the boot (from the physics foot box's centre, fitted to the drawn feet: toward the sole / the toe), how far it is drawn toward the camera so the boot does not hide it, seconds to light, how much it breathes and how fast
+     pool:{ on:true, size:5.6, len:1.4, power:1.0, y:0.08, fade:3.5 } },   // a gold pool of light on the pitch under each boot: width, stretch along the foot, brightness, height off the pitch, how high the boot lifts before it is gone
     smear:{ v:30, life:0.2, size:0.8, power:1.8 },   // a boot moving faster than v units/s leaves a soft glow behind it every frame
     knob:{ k:0.85, glow:1.0 },                       // the handle knobs: how far toward gold, how much brighter
     wave:{ travel:0.35, stagger:0.1, steps:14, power:3.0, pop:[2.5,5] },   // at pickup: a pulse runs each rod from its handle end over its men in `travel` s, rods `stagger` s apart from the keeper out; a pop (size) at each boot as it passes
@@ -3207,24 +3306,25 @@ deadball:{
     flame:{ shell:1.55, rest:2.4, len:0.05, maxLen:11, rise:24, lift:0.17, drag:1, turn:16, flow:[7,0.4], flowMax:34, stretch:1.0, streak:0.01, streakMax:1.5, scale:0.8, erode:1.6, power:1.3, absorb:0.15, smoke:4, ign:0.35, floor:0.02, fade:1.2 },   // radius round the ball (x the ball's), tail length still (x radius) and per unit/s of speed, the longest; how hard it rises / trails, the least it climbs (sine), how fast it swings round (1/s); how fast the tongues stream (units/s + per unit/s of speed, capped), how long they are along the flow (+ per unit/s of speed); tongue size, how ragged, brightness, how much it soaks up (thick flame saturates; smoke grows toward the tip), seconds a new ball takes to catch, the pitch height it stops at and the height it fades in over
     embers:{ rate:[7,60], ref:120, carry:0.3, speed:[3,11], life:[0.35,0.9], size:[0.1,0.24], power:2.6, rise:-0.18, drag:1.6 },   // shed a second at rest / at `ref` units/s; how much of the ball's speed they keep, their own throw
     flare:{ dv:45, decay:2.8, grow:0.2, pow:0.5, sparks:[8,24], speed:[25,70], power:2.4, flash:[2.5,5] },   // a hit or bounce that changes the speed by over dv in a frame: the flame swells and brightens, settling at `decay` /s, and throws sparks
-    light:{ base:3.4, flicker:0.3, up:1.2, flare:1.2 }   // the ball's pooled light: brightness, flicker, height over the ball, extra on a flare
+    light:{ base:3.4, flicker:0.3, up:1.2, flare:1.2 },   // the ball's pooled light: brightness, flicker, height over the ball, extra on a flare
+    charge:{ out:0.6, seam:0.04, glow:0.3, smoulder:0.35, ring:{ life:0.4, size:9, power:0.8 } }   // a ball that has to catch (ballTypes.<type>.charge): seconds the flame takes to die when it goes out; the cold core's seam glow, light and embers (share of alight) at full charge, rising with it; the ring off the pitch as it lights
    },
 
    /* ---- explosion smoke (js/fx.js smokeBurst / smokeUpdate) ----*/
    smoke:{
     on:true,
     count:16,           // pool size — the most puffs that can be alive at once
-    burst:10,           // puffs one cannonball throws
+    burst:4,            // puffs one cannonball throws
     stagger:0.04,       // seconds between them, so the cloud blooms instead of popping
-    lifeMin:1.6, lifeMax:2.6,
-    sizeMin:7.0, sizeMax:16.0, // width at birth, in table units (the table is 68 across)
-    offset:8,           // how far off the blast a puff may start (stops the cloud being one blob)
-    grow:4.2,           // how many times wider it ends up
+    lifeMin:1.2, lifeMax:2.0,
+    sizeMin:3.5, sizeMax:7.0, // width at birth, in table units (the table is 68 across)
+    offset:5,           // how far off the blast a puff may start (stops the cloud being one blob)
+    grow:2.4,           // how many times wider it ends up
     rise:9,             // upward drift, units/sec
     spread:12,          // sideways speed off the blast
     drag:1.0,           // how fast that sideways push dies away
     spin:1.4,           // turn rate, rad/sec, random direction per puff
-    alpha:0.4,          // peak opacity of one puff — the first knob to turn down if the cloud hides too much
+    alpha:0.18,         // peak opacity of one puff — the first knob to turn down if the cloud hides too much
     fadeIn:0.1,         // fraction of life spent fading up
     fadeOut:0.45,       // ...and fading out; it holds full in between so the cloud is solid while it opens
     hot:0xff8a3c,       // colour at birth — still lit by the fireball
@@ -3232,7 +3332,7 @@ deadball:{
     coolBy:0.3,         // fraction of life it takes to get there
 
     /* The dust wave rolling off the floor*/
-    ring:{ on:true, life:0.8, from:3, to:26, alpha:0.32, col:0x6b6259, y:0.25, fadeHi:14 }
+    ring:{ on:true, life:0.7, from:3, to:18, alpha:0.22, col:0x6b6259, y:0.25, fadeHi:14 }
    },
 
    marks:{
@@ -3259,9 +3359,6 @@ deadball:{
     glow:1.6,              // emissive ADDED to the lit part (the authored material is left alone)
     lerp:6,                // smoothing per second — stops a ring flickering on a noisy value
     pulseFrom:0.70, pulseHz:2.2, pulseDepth:0.45,  // a badly-slowed ring breathes rather than sitting flat
-
-    // the wind-up, in the seat marker's four colours (CONFIG.shots.charge.bandCol); duplicate of the marker, so switch off if the rings feel busy
-    charge:{ on:true, glow:3.2, min:0.35 },       // min = how lit a charge is the instant it arms
 
     // a goal flashes the scorer's own ring on the LED strips' clock (fx.js ledUpdate); an own goal flashes the offending rod in `own`
     goal:{ on:true, glow:4.5, dim:0.12, hz:0, hold:0, own:0xbac0ca }
@@ -3310,9 +3407,6 @@ deadball:{
    {id:'pass',name:'PASS',rods:['MID','ATT'],start:'MID',ball:{x:-4.9,z:0},lift:false,check:'pass',
     kbm:'Tap [kick] to pass the ball up to your attack.',
     pad:'Tap {A} to pass the ball up to your attack.'},
-   {id:'power',name:'POWER SHOT',rods:['ATT'],ball:{x:25.4,z:0},check:'charge',
-    kbm:'Hold [power] and [raise] to wind up, then kick with [kick] while the marker glows gold. [power] + [kick] alone shoots with no wind-up.',
-    pad:'Hold {RT} and {X} to wind up, then kick with {A} while the marker glows gold.'},
    {id:'pin',name:'PIN',rods:['ATT'],ball:{x:36,z:0,vx:-17},check:'pin',
     kbm:'A ball is coming. Hold [finesse] and [raise] to tilt your players and pin it.',
     pad:'A ball is coming. Hold {LT} and {X} to tilt your players and pin it.'},
@@ -3647,19 +3741,22 @@ deadball:{
  replay:{
   on:true,          // master switch (false = the recorder never runs)
   winner:true,      // also replay the match-winning goal, delaying the win screen
-  buffer:7,         // seconds of play the ring buffer holds
-  len:4.4,          // longest stretch of footage a replay shows (s)
+  buffer:10,        // seconds of play the ring buffer holds (keep above len + after)
+  len:6.5,          // longest stretch of footage before the goal a replay shows (s)
+  after:0.8,        // footage kept after the goal: the ball on into the net (s)
+  afterK:0.5,       // share of the slow-mo eased back out through that tail (0 = stays slowest)
   minLen:1.4,       // rallies shorter than this skip the replay (s)
   speed:0.7,        // playback rate through the approach
-  slowLast:1.3,     // the final N seconds of footage ease into slow-mo…
+  slowLast:1.3,     // the N seconds of footage before the goal ease into slow-mo…
   slowSpeed:0.22,   // …down to this rate right at the goal
-  holdT:0.55,       // freeze-frame on the ball crossing the line (s)
+  holdT:0.55,       // freeze-frame on the ball crossing the line, then the tail plays (s)
   zoom:0.8,         // fov multiplier at max slow-mo (1 = no push-in)
   camLerp:5.5,      // camera position chase rate (lower = floatier)
   lookLerp:8,       // look-target chase rate
   area:{ sigX:0.35, sigZ:0.9, zKeep:0.7 },   // the camera films a patch of table, not the ball: on-screen seconds the ball's track is smoothed over along / across the pitch (higher = steadier), share of the patch's offset from the centre line kept
   trailEvery:0.045, // seconds between trail sprites on a fast replayed ball
   roll:true,        // spin the replayed ball along its path (the recorder stores position only)
+  wall:{ m:3, ramp:6, clear:4 },   // a low camera near a wall rises to its top + clear: starts ramp + m inside the wall, fully up m inside it
   audio:{
    on:true,        // re-fire the rally's sounds during playback
    gain:0.9,       // level of a replayed sound vs the same sound live
@@ -3683,7 +3780,7 @@ deadball:{
    net:  {xMult:1.35, y:22, rise:6, sway:7},      // behind the goal: x past the line (×gx), height, climb, drift
    crane:{xFrom:.62, xTo:1.02, yFrom:42, yTo:20, zFrom:46, zTo:30}, // corner crane: start→end (x ×gx)
    drone:{y:62, dip:8, z:26, sway:8},             // sky drone: height, descent, base z, drift
-   ball: {back:22, up:7, minY:1.5, lookAhead:34, lookY:4}, // ball cam: trail distance, height, floor, gaze x/y
+   ball: {back:24, up:16, minY:17, lookAhead:24, lookY:1}, // ball cam behind the ball facing the goal: trail distance, height over the ball, floor (above a raised leg, ~14.4), gaze ahead x / y
    top:  {yFrom:60, yTo:48, tilt:5, lead:5, drift:5},     // overhead, top of screen toward the beaten goal: height start→end, set back for a slight slant, look ahead of the play, push toward the goal over the replay
    shoulder:{back:38, push:12, y:24, side:12, ahead:14}    // behind the attack facing the goal: distance behind the play, dolly in over the replay, height, offset to one side (side picked per replay), look ahead
   }
@@ -3856,6 +3953,8 @@ let cfg={diff:'pro',goals:5,gameTime:0,room:'arcade',reflections:true,atmos:'hig
  tutSeen:false,tutDone:false,
  // the "kick = pin shot" plate while a ball is pinned (js/hud.js); Options > Display
  pinHint:true,
+ // the HUD scoreboard and clock (js/hud.js); off leaves them to the table's boards; Options > Display
+ scoreboard:true,
  // the walkout before a Kick Off / League / Cup match (js/show.js): 'full' | 'short' | 'off'
  walkout:'full',
  // gameTime: match limit in minutes (0 = unlimited, first to `goals`).
@@ -3873,8 +3972,6 @@ padSlideAxis:'ly',padAngleAxis:'ry',padSlideSens:1,padAngleSens:1,padSlideCurve:
 padSlideInvert:false,padAngleInvert:false,padDeadzone:0.25,
 // Total Control pad: LT eases slide toward padTCFine, RT toward padTCFast, neither = padTCBase
 padControlMode:'classic',padTCBase:0.75,padTCFine:0.35,padTCFast:1.6,padTCSwerve:1,padTCSpinInvert:false,
-// classic charge input: 'rt' (RT holds the wind-up), 'kick' (the kick button holds it, a tap fires on release) or 'both'
-padChargeBtn:'rt',
 // face buttons on a pinned ball: 'sq' = X / square passes, B / circle shoots; 'ci' = the other way round; 'off' = A and RT + A only
 padPinBtns:'sq',
 mouseSens:1,kbdSens:1,
@@ -3911,13 +4008,14 @@ const CFG_PLAYER=new Set([
  'modelRed','modelBlue',
  'redMetalness','redRoughness','redGlow','redScale','redFinishDefault',
  'blueMetalness','blueRoughness','blueGlow','blueScale','blueFinishDefault',
-// control preferences sync (inversion, sensitivity, TC curve, charge button); padDeadzone doesn't (calibrated to a stick)
+// control preferences sync (inversion, sensitivity, TC curve, pin buttons); padDeadzone doesn't (calibrated to a stick)
  'padSlideAxis','padAngleAxis','padSlideSens','padAngleSens','padSlideCurve',
  'padSlideInvert','padAngleInvert','padControlMode','padTCBase','padTCFine','padTCFast',
- 'padTCSwerve','padTCSpinInvert','padChargeBtn','padPinBtns','mouseSens','kbdSens','mouseLock','keyBinds',
+ 'padTCSwerve','padTCSpinInvert','padPinBtns','mouseSens','kbdSens','mouseLock','keyBinds',
 'trials','daily','trnSpots','photoShots','photoPath','photoGroups','layoutPresets',  // progress + authored content
  'tutSeen','tutDone',                                            // the tutorial: offered once, and finished (an achievement reads tutDone)
  'pinHint',                                                      // an on-screen help preference, follows the person
+ 'scoreboard',                                                   // the HUD scoreboard and clock, on or off
  'musicMatch',                                                   // the in-match track they last picked
  'walkout',                                                      // the walkout before a match: full, short or off
  'theme','model','metalness','roughness','glow','modelScale'     // legacy, migrated just below

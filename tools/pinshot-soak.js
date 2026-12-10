@@ -4,7 +4,7 @@
 //      psScene({rel:0.9,dz:0.3,trace:1})            // one hand-placed shot with a line per sim step
 //      psTry({'swings.pinShot.strikeA':0.4},{})       // run a sweep with CONFIG values overridden, restored after
 // why: the pin shot's weight is a product of the swing curve (CONFIG.swings.pinShot), its trim (CONFIG.swings.pinShot.pow) and the speed ceiling (CONFIG.kick.cap); this fires the REAL pin on the real sim and reports what the ball leaves at
-// modes: 'human' fires shotPinFire (armed, aim-assisted); 'ai' fires the bare pinShot swing; 'kick' a plain tap kick, 'hard' a full-power-trigger kick and 'charge' a sweet-band charged kick, all through shotFire off a resting ball in the sweet strip (the yardsticks)
+// modes: 'human' fires shotPinFire (armed, aim-assisted); 'ai' fires the bare pinShot swing; 'kick' a plain tap kick and 'hard' a power kick (the shot), both through shotFire off a resting ball in the sweet strip (the yardsticks)
 // exit = horizontal speed 0.12 s after first contact (before a wall or the second boot touch muddies it); lift = highest the ball rose; numbers are u/s, a classic ball's ceiling is its maxV (130)
 'use strict';
 (function(){
@@ -12,7 +12,7 @@
  if(typeof Au!=='undefined'){Au.init=function(){};if(Au.ctx){try{Au.ctx.suspend();}catch(e){}}}
  const P=()=>CONFIG.shots.pin;
  function psScene(o){
-  o=Object.assign({ri:5,rel:0.9,dz:0.3,vx:0,mode:'human',T:0.5,settle:0.3,seed:1,trace:0,catchT:1.5,man:null,exitAt:0.12,charge:0.6},o||{});
+  o=Object.assign({ri:5,rel:0.9,dz:0.3,vx:0,mode:'human',T:0.5,settle:0.3,seed:1,trace:0,catchT:1.5,man:null,exitAt:0.12},o||{});
   S.seedNext=o.seed;startMatchNow('ai');clearBalls();S.phase='play';S.goalT=0;S.countT=0;resetRodRotation();
   const r=rods[o.ri],dir=r.team===0?1:-1,pinned=o.mode==='human'||o.mode==='ai';
   r.offset=0;r.target=0;r.prevOffset=0;r.iPrevOff=0;r.slideV=0;r.vz=0;r.act=null;
@@ -31,7 +31,7 @@
    else{r.shotOn=false;r.shotPow=1;r.shotCtl=1;r.pinPose=false;kickRod(r,'pinShot');}
   }else{
    for(let i=0;i<Math.round(0.1*SIM.hz);i++)step();
-   shotFire(r,o.mode==='hard'||o.mode==='charge',o.mode==='charge'?o.charge:-1);
+   shotFire(r,o.mode==='hard');
   }
   const N=Math.round(o.T*SIM.hz);let peak=0,tp=0,hit=-1,exit=null,lift=0,hd=null,L=[];
   for(let i=0;i<N;i++){

@@ -2,8 +2,27 @@
 /* ================= rod stats ================= */
 // lookup is lazy: r.stats (per rod), S.teamStats[team][role or ALL], CONFIG.stats.base
 // league mode fills S.teamStats per match; console test: S.teamStats=[{ALL:{spd:9,str:9,acc:9,ctl:9,rea:9,sta:9}},null]
+// a block with aiOnly skips human-held rods (they read base)
 const STC=CONFIG.stats;
-function ST(r,k){const t=S.teamStats&&S.teamStats[r.team],s=r.stats||(t&&(t[r.role]||t.ALL)),v=s&&s[k];return v==null?STC.base:v;}
+function ST(r,k){
+ const t=S.teamStats&&S.teamStats[r.team];
+ const s=r.stats||(t&&!(t.aiOnly&&isUserRod(r))&&(t[r.role]||t.ALL)),v=s&&s[k];
+ return v==null?STC.base:v;
+}
+// ---- difficulty builds ----
+const ST_KEYS=['spd','str','acc','ctl','rea','sta','iq'];
+// Kick Off (CONFIG.stats.diffBuild): each team's AI rods get its difficulty's build, a human-held rod stays at base; called from startMatchNow after the seats
+function stDiffBuild(){
+ const D=STC.diffBuild;
+ if(!D||!D.on){S.teamStats=null;return;}
+ const blk=t=>{
+  const v=D[teamDiff(t)];if(v==null)return null;
+  const o={};for(const k of ST_KEYS)o[k]=typeof v==='number'?v:(v[k]??STC.base);
+  return{ALL:o,aiOnly:true};
+ };
+ const a=blk(0),b=blk(1);
+ S.teamStats=(a||b)?[a,b]:null;
+}
 // ---- stamina ----
 // two channels on one budget (STC.fatMax), blended by STC.kickFat.weight: A the clock (a ramp over matchTime, 0 until fatStart, full at fatEnd), B exertion (this rod's own swinging, r.exert)
 // `sta` scales the rate, not the depth: it multiplies both channels through stTire, so a fit rod takes longer to tire (what the rod-hole ring in js/fx.js shows)

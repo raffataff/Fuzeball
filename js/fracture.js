@@ -38,13 +38,13 @@ function warmFractureShaders(){
   warmFractureTemplate(respawnSwirlTemplate);  // the respawn swirl shares the pre-warm so its first play never stalls
 }
 
-// trigger the effect for rod r's man mi; call from balls.js cannonballUpdate right after r.removedUntil[mi] is set
-function spawnFracture(r,mi){
+// trigger the effect for rod r's man mi; call from balls.js cannonballUpdate right after r.removedUntil[mi] is set; off / list = the replay's slide and its own debris list
+function spawnFracture(r,mi,off,list){
   const tpl=explosionTemplates[activeModel(r.team).id];
   const manObj=r.men[mi];
   if(!tpl){manObj.visible=false;return;}      // no explosion GLB for this figurine yet: vanish
   // position is the man's neutral (unswung) world pose: the GLB is baked from it and falls straight down; no sin/cos(r.angle) term or a raised rod threw debris up and back
-  const wp=new THREE.Vector3(r.x,ROD_H+manY(r.team),r.offset+r.baseZ[mi]);
+  const wp=new THREE.Vector3(r.x,ROD_H+manY(r.team),(off!=null?off:r.offset)+r.baseZ[mi]);
   const s=activeModel(r.team).scale;
   const ws=new THREE.Vector3(s,s,s);
   // rotation is only the static team-facing yaw (buildRods/rebuildRodMen), not the swing, or the debris falls sideways
@@ -78,7 +78,7 @@ function spawnFracture(r,mi){
    const action=mixer.clipAction(clip);
    action.setLoop(THREE.LoopOnce);action.clampWhenFinished=true;action.play();
   }
-  S.frac.push({obj:inst,mixer,mats,until:r.removedUntil[mi]});
+  (list||S.frac).push({obj:inst,mixer,mats,until:r.removedUntil[mi]});
 }
 
 // the cannonball's own shatter at `pos`: not team-tinted, self-contained lifetime (until = now + fractureLife), same S.frac list and fade as player debris, plus a short orange point light

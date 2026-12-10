@@ -3,6 +3,7 @@
 //      node tools/page-run.js tools/gkkick-soak.js "gkKick({seeds:120})" js/ai.js=C:/somewhere/ai.old.js     // serve one file from elsewhere (an A/B against another version of it)
 // serves the repo, opens it in headless Chrome or Edge (CHROME=path to pick one), skips the intro, stops the game's own rAF loop (the soaks step the sim by hand), evals the script and then the expression, prints its JSON
 // the expression may return a promise; nothing else runs in the page, so a soak is deterministic per seed
+//      --root=tools/build/demo/web serves that folder instead of the repo (404s echoed to stderr)
 //      --size=1920x1080 sets the page's viewport (default 1280x800); the page may POST a file to /__save/<path>, written under tools/build/
 //      a page console line starting [run] is echoed to stderr (progress for long renders); --log also echoes every warning, error and uncaught exception
 'use strict';
@@ -14,6 +15,7 @@ const [script,expr,...swaps]=argv.filter(a=>!a.startsWith('--'));
 if(!script||!expr){console.error('usage: node tools/page-run.js [--size=WxH] <script.js> "<expression>" [served/path=local/file ...]');process.exit(2);}
 const OV={};for(const kv of swaps){const i=kv.indexOf('=');OV[kv.slice(0,i)]=kv.slice(i+1);}
 const [VW,VH]=String(flags.size||'1280x800').split('x').map(Number);
+const SERVE=flags.root?path.resolve(String(flags.root)):ROOT;   // --root=<dir> serves another folder (a built demo); 404s are echoed
 const CHROMES=[process.env.CHROME,
  'C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe',
@@ -30,8 +32,8 @@ const srv=http.createServer((q,r)=>{
   w.on('finish',()=>{r.writeHead(200);r.end('ok');});w.on('error',e=>{r.writeHead(500);r.end(String(e));});
   return;
  }
- const f=OV[p.slice(1)]||path.join(ROOT,path.normalize(p));
- if((!OV[p.slice(1)]&&!f.startsWith(ROOT))||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);r.end();return;}
+ const f=OV[p.slice(1)]||path.join(SERVE,path.normalize(p));
+ if((!OV[p.slice(1)]&&!f.startsWith(SERVE))||!fs.existsSync(f)||fs.statSync(f).isDirectory()){if(flags.root||flags.log)console.error('[404] '+p);r.writeHead(404);r.end();return;}
  r.writeHead(200,{'Content-Type':MIME[path.extname(f).toLowerCase()]||'application/octet-stream','Cache-Control':'no-store'});fs.createReadStream(f).pipe(r);
 });
 (async()=>{

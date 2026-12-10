@@ -41,7 +41,7 @@ function run(sp,r,sweet,inSp){
  capSpeed(b,r,!!sweet,(inSp||0)*(inSp||0));
  return Math.hypot(b.v.x,b.v.y,b.v.z);
 }
-const ceilOf=(r,sweet)=>{let f=C.base+C.str*stCapFrac(r);if(sweet)f+=C.sweet;
+const ceilOf=(r,sweet)=>{const sf=stCapFrac(r);let f=C.base+(sf<0?C.strLow:C.str)*sf;if(sweet)f+=C.sweet;
  if(r.shotOn)f+=C.shot*(r.shotPow-1);if(S.eff[r.team].boost>S.time&&boostSwing(r))f+=C.boost;return MV*clamp(f,C.min,C.max);};
 
 /* ---- A · the knee passes everything under it through UNCHANGED ------------------------------ */
@@ -66,44 +66,19 @@ for(const str of [0,5,10]){
  ok(run(1e4,r)<=cap+1e-9&&run(1e4,r)>cap*0.999,'B: an absurd impulse saturates AT the ceiling, never past it');   // +1e-9: knee+(cap-knee) can round a hair over cap
 }
 
-/* ---- C · the ceiling separates the stats, and the sweet spot / charge / boost move it -------- */
+/* ---- C · the ceiling separates the stats, and the sweet spot / shot / boost move it ---------- */
 {
  const a=run(184,rod(0)),b=run(184,rod(5)),c=run(184,rod(10));
  ok(a<b&&b<c,`C: the same impulse separates by str (${a.toFixed(1)} / ${b.toFixed(1)} / ${c.toFixed(1)})`);
  ok(run(245,rod(10),true)>run(245,rod(10),false),'C: a sweet strike out-runs an ordinary one at str 10');
  ok(run(245,rod(5),true)>run(245,rod(5),false),'C: ...and at base str, where the old clip ate it entirely');
- const chg=rod(10,{shotOn:true,shotPow:1.166}),fin=rod(10,{shotOn:true,shotPow:0.80});
- ok(run(245,chg,true)>run(245,rod(10),true),'C: a well-timed charge raises the ceiling over a plain sweet hit');
+ const sht=rod(10,{shotOn:true,shotPow:CONFIG.swings.shoot.pow}),fin=rod(10,{shotOn:true,shotPow:0.80});
+ ok(run(245,sht,true)>run(245,rod(10),true),'C: a shot raises the ceiling over a plain sweet hit');
  ok(run(245,fin)<run(245,rod(10)),'C: a FINESSE touch lowers its own ceiling');
  S.eff[0].boost=1;S.time=0;
  ok(run(184,rod(5,{kickT:0.01,angVel:30,kickDir:1}))>b,'C: POWER HITS raises the ceiling of a swing too, so its 2.5x impulse is visible');
  ok(run(184,rod(5,{kickT:-1,angVel:0,kickDir:1}))===b,'C: ...and not of a touch that is not a strike (a trap, a pin, a bounce)');
  S.eff[0].boost=-1;
-}
-
-/* ---- C2 · a WELL-TIMED CHARGE beats the cap (r.shotOver, owner 2026-09-25) ------------------ */
-{
- const ch=(w,o)=>rod(5,Object.assign({shotOn:true,shotPow:1.166,shotOver:w},o||{}));
- const bv=()=>({v:{x:1e4,y:0,z:0},t:BALL_TYPES.classic});
- const full=bv();capSpeed(full,ch(1),true,0);
- ok(Math.abs(full.v.x)>MV,'C2: a full-worth charge leaves a ball PAST maxV (got '+Math.abs(full.v.x).toFixed(1)+' vs '+MV+')');
- ok(full.over>MV&&Math.abs(full.v.x)<=full.over+1e-9,'C2: ...and hands stepBall an allowance that covers it');
- ok(Math.abs(full.v.x)<=MV*(C.max+C.chargeTop)+1e-9,'C2: ...but never past max + chargeTop');
- const none=bv();capSpeed(none,ch(0),true,0);
- ok(Math.abs(none.v.x)<Math.abs(full.v.x)&&!(none.over>0),'C2: an overcooked charge (worth 0) earns no overspeed and no allowance');
- const half=bv();capSpeed(half,ch(0.5),true,0);
- ok(Math.abs(half.v.x)>Math.abs(none.v.x)&&Math.abs(half.v.x)<Math.abs(full.v.x),'C2: a half-worth charge lands between');
- // the SAME swing, as it really runs: one charged contact, then the shot is spent and the boot meets
- // the ball again on later substeps (shotOn false, the swing still in flight, r.swOver marking it)
- const sw=rod(5,{shotOn:true,shotPow:1.166,shotOver:1,kickT:0.02,swOver:1});
- capSpeed(bv(),sw,true,0);sw.shotOn=false;sw.shotOver=0;
- const fol=bv();capSpeed(fol,sw,true,0);
- ok(Math.abs(fol.v.x)>MV,'C2: a later contact of the SAME charged swing (shot already spent) still beats the cap');
- ok(Math.abs(Math.abs(fol.v.x)-Math.abs(full.v.x))<1e-9,'C2: ...and keeps exactly the ceiling the charged contact earned');
- sw.kickT=-1;const late=bv();capSpeed(late,sw,true,0);
- ok(Math.abs(late.v.x)<=MV*C.max+1e-9,'C2: ...but not once that swing is over');
- const flat=bv();capSpeed(flat,rod(10,{shotOn:true,shotPow:1.166}),true,0);
- ok(!(flat.over>0),'C2: a strike with no charge at all never gets an allowance');
 }
 
 /* ---- C3 · the pin shot keeps its ceiling for the WHOLE swing --------------------------- */
@@ -118,7 +93,7 @@ for(const str of [0,5,10]){
  ok(Math.abs(later.v.x)>Math.abs(plain.v.x)+1,'C3: a later contact of a pin shot out-runs a plain swing\'s');
  ok(Math.abs(later.v.x)>=Math.abs(plain.v.x)+MV*CONFIG.swings.pinShot.cap*0.3,'C3: ...by a real margin, not a rounding error');
  ok(Math.abs(first.v.x)>=Math.abs(later.v.x)-1e-9,'C3: the armed first touch is never LOWER than a spent follow-up');
- ok(Math.abs(later.v.x)<MV,'C3: ...and the pin shot still never reaches maxV on its own (that stays the charge\'s)');
+ ok(Math.abs(later.v.x)<MV,'C3: ...and the pin shot still never reaches maxV on its own');
  const pass=bv();capSpeed(pass,rod(5,{kickStyle:'pass',kickT:0.12}),true,0);
  ok(Math.abs(pass.v.x)<=Math.abs(plain.v.x)+1e-9,'C3: a pass swing gets no pin bonus');
  const PS=CONFIG.swings.pinShot,was=PS.cap;PS.cap=0;const off=bv();capSpeed(off,pinS(),true,0);PS.cap=was;
@@ -127,10 +102,10 @@ for(const str of [0,5,10]){
 
 /* ---- D · only the best strikes may reach maxV, and they DO ----------------------------------- */
 {
- const best=rod(10,{shotOn:true,shotPow:1.166});
- ok(ceilOf(best,true)>MV,'D: a str-10 sweet charged strike asks for a ceiling past maxV...');
+ const best=rod(10,{shotOn:true,shotPow:CONFIG.swings.shoot.pow});
+ ok(ceilOf(best,true)>MV,'D: a str-10 sweet shot asks for a ceiling past maxV...');
  ok(run(245,best,true)>MV,'D: ...and gets there, so stepBall\'s clamp finishes it and the heat glow can fill');
- ok(run(1e4,rod(10),true)<MV,'D: a sweet strike with no charge never reaches maxV on its own');
+ ok(run(1e4,rod(10),true)<MV,'D: a sweet strike that is not a shot never reaches maxV on its own');
  ok(run(1e4,rod(10))<MV*CONFIG.fx.heat.from,'D: an ORDINARY str-10 strike can never glow');
  ok(run(1e4,rod(5))<MV*CONFIG.fx.heat.from,'D: nor an ordinary base-str one - which is the whole complaint');
 }
@@ -225,18 +200,14 @@ mutate('the arriving-speed floor dropped',CS,/ if\(out<inSp\)out=Math\.min\(sp,i
  rm=>rm(145,rod(0),false,150)<145);
 mutate('a hard clip instead of the knee',CS,/let out=knee\+span\*\(1-Math\.exp\(-\(sp-knee\)\/span\)\);/,'let out=cap;',
  rm=>Math.abs(rm(200,rod(5))-rm(400,rod(5)))<1e-9);
-mutate('the ceiling ignores str',CS,/let f=C\.base\+C\.str\*stCapFrac\(r\),mx=C\.max;/,'let f=C.base,mx=C.max;',
+mutate('the ceiling ignores str',CS,/let f=C\.base\+\(sf<0\?C\.strLow:C\.str\)\*sf;/,'let f=C.base;',
  rm=>Math.abs(rm(184,rod(0))-rm(184,rod(10)))<1e-9);
 mutate('the sweet spot no longer raises the ceiling',CS,/ if\(sweet\)f\+=C\.sweet;/,'',
  rm=>Math.abs(rm(245,rod(10),true)-rm(245,rod(10),false))<1e-9);
-mutate('a follow-up contact in the same charged swing falls back to the plain ceiling',CS,/ else if\(r\.kickT>=0&&r\.swOver>0&&r\.swF>0\)\{if\(r\.swF>f\)f=r\.swF;if\(r\.swMx>mx\)mx=r\.swMx;\}/,'',
- rm=>{const sw=rod(5,{shotOn:true,shotPow:1.166,shotOver:1,kickT:0.02,swOver:1});rm(1e4,sw,true);sw.shotOn=false;sw.shotOver=0;return rm(1e4,sw,true)<=MV*C.max+1e-9;});
 mutate('a pin shot falls back to the plain ceiling',CS,/ if\(r\.kickStyle\)f\+=kickStyleCfg\(r\)\.cap\|\|0;.*\n/,'\n',
  rm=>Math.abs(rm(1e4,rod(5,{kickStyle:'pinShot',kickT:0.12}),true)-rm(1e4,rod(5,{kickT:0.12}),true))<1e-9);
 mutate('every swing gets the pin bonus',CS,/if\(r\.kickStyle\)f\+=kickStyleCfg\(r\)\.cap\|\|0;/,'f+=SWC.pinShot.cap;',
  rm=>Math.abs(rm(1e4,rod(5,{kickStyle:'pass',kickT:0.12}),true)-rm(1e4,rod(5,{kickStyle:'pinShot',kickT:0.12}),true))<1e-9);
-mutate('a charge no longer raises the most a ceiling may be',CS,/mx\+=\(C\.chargeTop\|\|0\)\*w;/,'',
- rm=>rm(1e4,rod(5,{shotOn:true,shotPow:1.166,shotOver:1}),true)<=MV*C.max+1e-9);
 mutate('boost raises the ceiling of a touch that is not a strike',CS,'if(S.eff[r.team].boost>S.time&&boostSwing(r))','if(S.eff[r.team].boost>S.time)',
  rm=>{S.eff[0].boost=1;S.time=0;const v=rm(184,rod(5,{kickT:-1,angVel:0,kickDir:1}));S.eff[0].boost=-1;return v>rm(184,rod(5,{kickT:-1,angVel:0,kickDir:1}));});
 function mutateK(label,src,find,repl){
@@ -251,8 +222,6 @@ mutateK('the kept heading loses the old speed',CS,'if(h0>1e-6){v.x=v0.x*hs/h0;v.
 mutateK('every clipped contact counts as a re-hit',CS,'||inSp<out*C.held','');
 mutateK('a contact the ceiling did not clip counts as a re-hit',CS,'k>=1||','');
 mutateK('a ball running at the boot counts as a re-hit',CS,'||v0.x*v.x+v0.z*v.z<=0','');
-mutate('overspeed paid on any charge, however overcooked',CS,/const w=\(r\.shotOn&&r\.shotOver>0\)\?r\.shotOver:0;/,'const w=r.shotOn?1:0;',
- rm=>Math.abs(rm(1e4,rod(5,{shotOn:true,shotPow:1.166,shotOver:0}),true)-rm(1e4,rod(5,{shotOn:true,shotPow:1.166,shotOver:1}),true))<1e-9);
 
 /* ---- the table ------------------------------------------------------------------------------ */
 const HEAT=MV*CONFIG.fx.heat.from;
@@ -265,9 +234,9 @@ const raw=(str,sweet,shot)=>{ // reproduce collideRod's impulse for a head-on st
  let v=-bin+jm;return v+(foot-v)*KICK.grip;
 };
 console.log('\n  classic ball, mid-boot power swing, ball arriving at 40 u/s.  maxV '+MV+', glows from '+HEAT.toFixed(0));
-console.log('  str | ordinary  was -> now | sweet      was -> now | sweet+charge');
+console.log('  str | ordinary  was -> now | sweet      was -> now | sweet+shot');
 for(const str of [0,2,4,6,8,10]){
- const cells=[[false,0],[true,0],[true,1.166]].map(([sw,sp])=>{
+ const cells=[[false,0],[true,0],[true,CONFIG.swings.shoot.pow]].map(([sw,sp])=>{
   const r=rod(str,sp?{shotOn:true,shotPow:sp}:{}),o=raw(str,sw,sp);
   const before=Math.min(o,MV),after=Math.min(run(o,r,sw,40),MV);
   return `${before.toFixed(0).padStart(3)} -> ${after.toFixed(0).padStart(3)}${after>=HEAT?' *':'  '}`;

@@ -1,7 +1,7 @@
 'use strict';
 // ================= shots: the player's kick verbs =================
-// kick is the pass (swings.pass), power + kick the shot (swings.shoot), which a wind-up powers; the axis (power - finesse, -1..+1) picks the forward pin and Total Control's tracking
-// physics reads only r.shotOn / r.shotPow / r.shotCtl; CONFIG.shots.on:false = the pre-shots pad, with no wind-up, pin or pass aim
+// kick is the pass (swings.pass), power + kick the shot (swings.shoot); the axis (power - finesse, -1..+1) picks the forward pin and Total Control's tracking
+// physics reads only r.shotOn / r.shotPow / r.shotCtl; CONFIG.shots.on:false = the pre-shots pad, with no pin or pass aim
 // core, not optional: not typeof-guarded
 
 const SHOTC=CONFIG.shots;
@@ -17,20 +17,15 @@ function shotTrigD(gp,i){
 function shotAxis(lt,rt){return clamp(rt-lt,-1,1);}
 // the axis off a pad, handed to shotFire on a button press; 0 with shots off
 function shotPadAxis(gp){return shotsOn()?shotAxis(shotTrigD(gp,6),shotTrigD(gp,7)):0;}
-// both triggers down, the Total Control chord; tested on depth, not `pressed`
-function shotChord(lt,rt){return lt>SHOTC.mod.dead&&rt>SHOTC.mod.dead;}
 
 // --- power and tracking ---
 function shotAxisTrack(m){const M=SHOTC.mod;return m<0?lerp(1,M.softTrack,-m):lerp(1,M.hardTrack,m);}
-// a wind-up on the stick is struck by the stick, not a kick: the shot's trims only with power held (Total Control's chord cancels to none)
-function shotStickMod(m){return m>=SHOTC.mod.powAt?SWINGS.shoot:null;}
 // --- the HOLD (L2) ---
 // the finesse trigger makes the boot sticky (CONFIG.shots.hold); written into the rod's own block, nothing may allocate (read per man per substep)
 function shotHoldUpdate(r,lt){
  const H=SHOTC&&SHOTC.hold,h=r.hold;
  if(!h)return;
- // a live wind-up cancels the hold
- if(!(shotsOn()&&H&&H.on)||r.chg>=0||lt<=H.from){h.on=false;return;}
+ if(!(shotsOn()&&H&&H.on)||lt<=H.from){h.on=false;return;}
  const t=clamp((lt-H.from)/(1-H.from),0,1);
  h.on=true;
  h.holdRest=lerp(KICK.rest,H.rest,t);
@@ -41,7 +36,7 @@ function shotHoldUpdate(r,lt){
 
 // --- the PIN (finesse + raise = back pin, finesse + kick = forward pin) ---
 // the input half (CONFIG.shots.pin): may this rod pin, and is it being posed; physics.js pinUpdate / pinBallStep do the catch, carry and releases
-// r.pinA is sweep-capped like a wind-up and frozen while a ball is pinned; the forward pose is not (it lies over a ball, which the cap would hold off)
+// r.pinA is sweep-capped and frozen while a ball is pinned; the forward pose is not (it lies over a ball, which the cap would hold off)
 function shotPinInput(r,I,dt){
  const P=SHOTC.pin,H=P&&P.assist&&P.assist.hop,R=P&&P.assist&&P.assist.recv;
  r.fwdR=false;r.pinRl=false;                                   // shotFwdAngle / shotStickPin / shotBackAngle set them again while the pose or the stick receives / drops onto a rolling ball
@@ -51,14 +46,14 @@ function shotPinInput(r,I,dt){
  const rzUp=!!I.rz&&!r.rzWas;r.rzWas=!!I.rz;                   // a raise PRESS picks the back pin; held, it must not undo a forward pose asked for after it
  if(!I.kh)r.pinKh=false;                                       // the kick that posed the forward pin is up
  // kick held first (the swing frozen forward, a ball let under it), then finesse: the forward pin takes the leg over from the swing
- if(fin&&P.fwd.on&&r.kickT>=0&&r.heldFwd&&r.kickHold&&I.kh&&r.chg<0&&!r.pinB&&I.m<=SHOTC.mod.fwdAt){
+ if(fin&&P.fwd.on&&r.kickT>=0&&r.heldFwd&&r.kickHold&&I.kh&&!r.pinB&&I.m<=SHOTC.mod.fwdAt){
   r.kickT=-1;r.kickStyle=null;r.passTo=null;r.heldFwd=false;shotDisarm(r);
   r.pinPose=true;r.pinFwd=true;r.pinKh=true;r.fwdKT=-1e9;r.fwdStk=0;   // a hold, never a tap
   if(S.asl)aslHit(r,'fwdTake');
  }
- r.pinOn=fin&&r.chg<0&&r.kickT<0;
+ r.pinOn=fin&&r.kickT<0;
  // finesse let go with kick still held: the forward leg stays up (r.fwdRz, rods.js) for a ball to roll under; the kick gives up the pose so finesse again re-poses it
- if(!r.pinOn&&P.fwd.raise&&I.kh&&r.chg<0&&r.kickT<0&&(r.fwdRz||(r.pinPose&&r.pinFwd))){r.fwdRz=true;r.pinKh=false;}else r.fwdRz=false;
+ if(!r.pinOn&&P.fwd.raise&&I.kh&&r.kickT<0&&(r.fwdRz||(r.pinPose&&r.pinFwd))){r.fwdRz=true;r.pinKh=false;}else r.fwdRz=false;
  if(!r.pinOn){if(r.pinFwd)r.fwdOut=true;r.pinPose=false;r.pinFwd=false;r.fwdStk=0;}
  else if(I.rz){r.pinPose=true;if(rzUp&&!r.pinB){r.pinFwd=false;r.fwdStk=0;}}   // a ball held under the forward leg keeps its pose
  // kick held with no pose of its own (a rod just taken over, the AI's receiving pose with it, or kick held before finesse with no swing frozen), or a stroke's receive (I.rcv) on a rod with no forward pose: the forward pose, a hold
@@ -346,7 +341,7 @@ function shotFwdHold(r){const W=SHOTC.pin.fwd;return shotFwdBall(r,W.holdNear,W.
 // finesse + kick poses the forward pin instead of swinging; true = the press was spent on it (same axis as the old pass: power cancels it, a half trigger is a soft touch)
 function shotPinFwdPress(r,m){
  const P=SHOTC.pin,W=P&&P.fwd;
- if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.chg>=0||r.kickT>=0)return false;
+ if(!W||!W.on||!P.on||m>SHOTC.mod.fwdAt||r.kickT>=0)return false;
  r.pinPose=true;r.pinFwd=true;r.pinKh=true;r.fwdKT=S.time;r.fwdStk=0;r.pinA=shotFwdAngle(r)*r.kickDir;
  if(S.asl)aslHit(r,'kFwdPin');
  return true;
@@ -404,57 +399,20 @@ function shotSnakeFire(r){
  kickRod(r,'snake');
 }
 
-// --- what the charge is worth ---
-// power rises to the sweet band, is flat across it, then falls; control does the same
-function shotChgPow(k){
- const T=SWINGS.shoot.charge,s0=T.sweetFrom,s1=T.sweetTo;
- if(k<=s0)return lerp(T.powMin,T.powMax,s0>0?k/s0:1);
- if(k<=s1||s1>=1)return T.powMax;
- return lerp(T.powMax,T.overPow,(k-s1)/(1-s1));
-}
-function shotChgCtl(k){
- const T=SWINGS.shoot.charge,s0=T.sweetFrom,s1=T.sweetTo;
- if(k<=s0)return lerp(T.ctlMin,1,s0>0?k/s0:1);
- if(k<=s1||s1>=1)return 1;
- return lerp(1,T.overCtl,(k-s1)/(1-s1));
-}
-// 0 below the band, 1 inside it, 2 past it (fx.js tints from this)
-function shotChgBand(k){const C=SWINGS.shoot.charge;return k<C.sweetFrom?0:(k<=C.sweetTo?1:2);}
-function shotOver(k){const C=SWINGS.shoot.charge;return C.sweetTo>=1?0:clamp((k-C.sweetTo)/(1-C.sweetTo),0,1);}
-// what the wind-up was worth, stamped when it ends: 0 too early, 1 clean, 2 overcooked, 3 no room (blocked outranks the band)
-function shotVerdict(r,k){
- const C=SHOTC.charge;
- r.chgEndT=S.time;
- r.chgEndK=Math.max(0,k);
- r.chgEndBand=((r.chgBlock||0)>=C.blockAt)?3:(k<SWINGS.shoot.charge.minFire?0:shotChgBand(k));
-}
-
 // --- arming ---
-// r.shotOn is all physics.js tests: armed while a charge is live and through a pass or shot (rods.js kickRod), consumed by the first contact (shotConsume)
-// SW: the swing whose pow / ctl / exert it carries (null = none), k: the wind-up (-1 = none)
-function shotArm(r,SW,k){
+// r.shotOn is all physics.js tests: armed by kickRod with the swing's pow / ctl / exert, consumed by the first contact (shotConsume)
+function shotArm(r,SW){
  r.shotOn=true;
- r.shotPow=(SW?SW.pow:1)*(k>=0?shotChgPow(k):1);
- r.shotCtl=clamp((SW?SW.ctl:1)*(k>=0?shotChgCtl(k):1),0,1);
+ r.shotPow=SW?SW.pow:1;
+ r.shotCtl=clamp(SW?SW.ctl:1,0,1);
  r.shotExert=SW?SW.exert:1;
- r.shotOver=k>=0?shotChgOver(k):0;
 }
-function shotDisarm(r){r.shotOn=false;r.shotPow=1;r.shotCtl=1;r.shotExert=1;r.shotOver=0;}
-// what a charge is worth against the speed cap (physics.js capSpeed, CONFIG.kick.cap.charge): 0 none, 1 across the band, 0 overcooked
-function shotChgOver(k){return clamp((shotChgPow(k)-1)/Math.max(1e-6,SWINGS.shoot.charge.powMax-1),0,1);}
+function shotDisarm(r){r.shotOn=false;r.shotPow=1;r.shotCtl=1;r.shotExert=1;}
 // called by collideRod when a contact takes its power: one contact, one shot
-// Total Control has no discrete fire (the chord drop only banks the worth), so spend the bank here; gated on r.chgRel, which only the stick path sets
-function shotConsume(r){
- if(!r.shotOn)return;
- // Total Control's verdict belongs to the contact; stamped on r.chgRel (what the player released at)
- if(r.chgRel>0){shotVerdict(r,r.chgRel);r.chg=-1;r.chgRel=0;}
- shotDisarm(r);
-}
-// full teardown (charge, tremble, and the arming unless a swing is in flight); from resetRodRotation and whenever a seat lets go of a rod
+function shotConsume(r){if(r.shotOn)shotDisarm(r);}
+// full teardown (the arming unless a swing is in flight, the hold, the pin); from resetRodRotation and whenever a seat lets go of a rod
 function shotReset(r){
  if(!r)return;
- r.chg=-1;r.chgRel=0;r.chgGrace=0;r.chgSrc=null;r.chgA=null;r.chgHeld=0;r.chgSweet=false;r.trem=0;
- r.chgBlock=0;r.chgEndT=null;r.chgEndBand=-1;r.chgEndK=0;   // the blocked reading and the held verdict
  r.shotTrack=1;if(!(r.kickT>=0))shotDisarm(r);   // a swing in flight keeps its trims when the hand leaves the rod
  if(r.hold)r.hold.on=false;
  r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;r.fwdOut=false;r.rzWas=false;r.pinKh=false;r.pinMag=null;r.sqA=null;r.stlT=0;r.stlW=null;
@@ -462,8 +420,7 @@ function shotReset(r){
  if(r.pinB)pinRelease(r);                         // a pinned ball never outlives the hand holding it
 }
 
-// --- the wind-up angle (classic) ---
-// the deepest pull-back toward aTo whose swept boot doesn't shove a ball goalward; guard off = the raw target
+// --- the sweep guard on a leg turned back ---
 // the leg moves too (collideRod resolves against the capsule when the foot box misses, sweepClips only tests the box), so shotLegClips asks the same of the capsule
 function shotLegClips(r,b,a){
  const SW=AIC.sweep,R=BALL_R+PRAD+SW.pad,p=b.m.position;
@@ -481,7 +438,7 @@ function shotLegClips(r,b,a){
  }
  return false;
 }
-// how much of the requested pull-back the guard allowed: 1 free, 0 refused (a module field, so it doesn't allocate)
+// the deepest turn toward aTo whose swept boot doesn't shove a ball goalward; guard off = the raw target; shotPullOk = the share allowed (a module field, so it doesn't allocate)
 let shotPullOk=1;
 function shotPullCap(r,aFrom,aTo){
  const SW=AIC.sweep;
@@ -499,8 +456,6 @@ function shotPullCap(r,aFrom,aTo){
  shotPullOk=ok;
  return best;
 }
-// updateRods asks once per sim step; null = no authored wind-up
-function shotPullAngle(r){return (shotsOn()&&r.chgSrc&&r.chgSrc!=='stick')?r.chgA:null;}
 // tracking-rate multiplier for the right-stick angle path; 1 when nothing is held
 function shotTrackMult(r){return shotsOn()?(r.shotTrack||1):1;}
 
@@ -536,16 +491,11 @@ function shotPassTarget(r){
  if(!best)return null;
  return shotPassPick(r,best.m.position.x,best.m.position.z);
 }
-// one entry point for every button swing off the pin: swings.pass, or swings.shoot with power, charged (k) or not
-// owns the flinch rule (a charge can be let go by the trigger or the kick button)
-function shotFire(r,shoot,k){
- // a swing in flight can't be re-fired
- if(r.kickT>=0)return;
- const on=shotsOn(),fl=on&&k>=0&&k<SWINGS.shoot.charge.minFire;
- if(!on||fl)k=-1;                            // a flinch is the shot with no wind-up, not a feeble charged one
- kickRod(r,shoot?'shoot':'pass',on&&!shoot?shotPassTarget(r):null,k);
- r.swOver=r.shotOn?(r.shotOver||0):0;         // a charge beats the speed cap for the WHOLE swing (physics.js capSpeed)
- if(S.asl)aslHit(r,fl?'kFlinch':!shoot?'kPass':k>=0?'kCharge':'kShot');
+// one entry point for every button swing off the pin: swings.pass, or swings.shoot with power
+function shotFire(r,shoot){
+ if(r.kickT>=0)return;                       // a swing in flight can't be re-fired
+ kickRod(r,shoot?'shoot':'pass',shotsOn()&&!shoot?shotPassTarget(r):null);
+ if(S.asl)aslHit(r,shoot?'kShot':'kPass');
 }
 // horizontal-only rotation of the outgoing velocity (no energy); own rng stream since it changes an outcome
 function shotSpray(b,r){
@@ -556,34 +506,18 @@ function shotSpray(b,r){
 }
 
 // --- what each device says ---
-// every device writes a record (source, depth, its half of the axis, hold depth) and one step per seat per frame reads the merge
-// a source already holding keeps it; sources: stick (Total Control chord + stick back), rt, kick (cfg.padChargeBtn), key (power binding)
-const SHOT_SRCS=['stick','rt','kick','key'];
-function shotInNew(){return {live:false,m:0,mt:0,lt:0,lw:0,pw:0,pwl:0,deep:false,TC:false,stick:0,rt:0,kick:false,key:0,rz:false,fin:false,kh:false,rcv:false};}   // m: the axis, LT counted full once latched at the pass depth (deep) · mt: the raw axis (Total Control's tracking) · lw: the last read's LT · pw: RT's raw depth (power held) · pwl: the last read's pw · rz: raise held (the pin pose) · fin: finesse DOWN (not its eased grip) · kh: kick held (the forward pose, unlatched) · rcv: a stroke's receive, finesse alone holding the forward pose
-function shotSrcDepth(I,k){return k==='stick'?I.stick:k==='rt'?I.rt:k==='kick'?(I.kick?1:0):k==='key'?I.key:0;}
-// one pad read into o; stickD = the right-stick value, -1 fully back .. +1
-function shotPadRead(o,gp,TC,stickD){
+// every device writes a record (its half of the axis, hold depth, buttons held) and one step per seat per frame reads the merge
+function shotInNew(){return {live:false,m:0,mt:0,lt:0,lw:0,pw:0,pwl:0,deep:false,TC:false,rz:false,fin:false,kh:false,rcv:false};}   // m: the axis, LT counted full once latched at the pass depth (deep) · mt: the raw axis (Total Control's tracking) · lw: the last read's LT · pw: RT's raw depth (power held) · pwl: the last read's pw · rz: raise held (the pin pose) · fin: finesse DOWN (not its eased grip) · kh: kick held (the forward pose, unlatched) · rcv: a stroke's receive, finesse alone holding the forward pose
+// one pad read into o
+function shotPadRead(o,gp,TC){
  const lt=shotTrigD(gp,6),rt=shotTrigD(gp,7),K=SHOTC.mod;
  // LT squeezed to the pass depth counts as full until it is let back past the grip (mod.keep): a relaxing hand keeps its pass, forward pin and receive
  o.deep=!!K.keep&&(lt>=-K.fwdAt||(!!o.deep&&lt>SHOTC.hold.from));
  o.lw=o.lt||0;o.pwl=o.pw||0;
- o.live=true;o.mt=shotAxis(lt,rt);o.m=o.deep?shotAxis(1,rt):o.mt;o.lt=lt;o.pw=rt;o.TC=TC;o.stick=0;o.rt=0;o.kick=false;o.key=0;
+ o.live=true;o.mt=shotAxis(lt,rt);o.m=o.deep?shotAxis(1,rt):o.mt;o.lt=lt;o.pw=rt;o.TC=TC;
  o.rz=gpDown(gp,2);                              // X: raise — with LT held, the pin pose (shotPinInput)
  o.kh=gpDown(gp,0);                              // A: kick held — the forward pose lasts while it is
  o.fin=lt>SHOTC.hold.from;                       // LT squeezed past where its grip starts
- if(TC){const back=Math.max(0,-stickD);if(shotChord(lt,rt)&&back>=SHOTC.charge.stickBack)o.stick=back;}
- else if(SHOTC.charge.needRaise){
-  // RT is only the power: X held = classic wind-up ('rt'), stick pulled back = 'stick' wind-up; RT alone winds up nothing
-  if(rt>0){
-   const back=Math.max(0,-stickD);
-   if(back>=SHOTC.charge.stickBack)o.stick=back;
-   else if(o.rz)o.rt=rt;
-  }
- }else{
-  const cb=cfg.padChargeBtn||'rt';
-  if(cb==='rt'||cb==='both')o.rt=rt;
-  if(cb==='kick'||cb==='both')o.kick=gpDown(gp,0);
- }
  return o;
 }
 // a pad kick waits at most mod.chord s (w = s waited) for a trigger still on its way down: LT short of the pass depth (the forward pin), RT short of mod.powAt (the shot); false = fire now
@@ -598,9 +532,9 @@ function shotKbmAxis(s){
  return shotAxis(bindHeld('finesse',s)?1:0,bindHeld('power',s)?1:0);
 }
 const SHOT_TMP=shotInNew(),SHOT_IN=shotInNew();
-// every seat, once per frame after the pads are polled (main.js): merge the pad record with kbm modifiers and step; also drops the wind-up on a rod the seat let go of
+// every seat, once per frame after the pads are polled (main.js): merge the pad record with kbm modifiers and step; also resets a rod the seat let go of
 function shotSeatsUpdate(dt){
- if(S.photo||!S.seats)return;                  // photo mode freezes everything, a held wind-up included
+ if(S.photo||!S.seats)return;                  // photo mode freezes everything
  const K=SHOTC&&SHOTC.kbm,kOn=!!(K&&K.on)&&typeof bindHeld==='function';
  for(const s of S.seats){
   const r=(!S.freeRoam&&(S.phase==='play'||S.phase==='count')&&!(S.show&&S.show.walk))?seatRod(s):null;   // nothing during the walkout (js/show.js)
@@ -617,9 +551,6 @@ function shotSeatsUpdate(dt){
   I.mt=clamp((pl?P.mt:0)+shotAxis(fn?1:0,pw?1:0),-1,1);
   I.lt=Math.max(pl?P.lt:0,s.kbmFin);
   I.TC=pl&&P.TC;
-  // power winds up only with raise held (needRaise)
-  I.stick=pl?P.stick:0;I.rt=pl?P.rt:0;I.kick=pl&&P.kick;
-  I.key=(pw&&(!SHOTC.charge.needRaise||rz))?1:0;
   // raise from any device (with finesse, the pin pose); s.rzEdge latches a press so a sub-frame tap isn't missed
   I.rz=rz||(pl&&P.rz)||!!s.rzEdge;s.rzEdge=false;
   I.fin=fn||(pl&&P.fin);
@@ -635,140 +566,29 @@ function shotSeatsUpdate(dt){
   if(P)P.live=false;                             // a pad that stops reporting (unplugged) stops counting
  }
 }
-// a kick press from any device: the pass, with power held the shot, with a wind-up live its release; Total Control's stick charge is judged at contact
+// a kick press from any device: the pass, with power held the shot
 // m: the axis (deep finesse = the forward pin); pw: power held at the press (null = the seat's keys and pad, shotPowHeld)
 function shotKickEdge(r,m,pw){
- const k=shotCharge(r),C=SHOTC.charge,p=pw!=null?!!pw:shotPowHeld(r);
+ const p=pw!=null?!!pw:shotPowHeld(r);
  // a ball on the pin, whatever the axis says: on the back pin of a rod that passes (shots.pin.press) a kick passes and power + kick shoots, else the pin shot; under the forward leg power + kick is the snake
  if(r.pinB&&r.kickT<0){
   if(!r.pinFwd){if(!p&&shotPinPassOn(r))shotPinPass(r);else shotPinFire(r);}
   else if(p&&shotSnakeOn())shotSnakeFire(r);
   return;
  }
- if(k>=0&&r.chgSrc&&r.chgSrc!=='stick'&&r.kickT<0){
-  shotVerdict(r,k);
-  shotFire(r,true,k);
-  if(C.tone.on)Au.chargeFire(k,shotChgBand(k)===1);
-  return;
- }
- // ...or a wind-up let go a beat ago (fingers lift a frame apart)
- if(k<0&&r.chgGrace>0&&r.chgRel>0&&r.kickT<0){
-  const kk=r.chgRel;
-  r.chgGrace=0;r.chgRel=0;
-  if(S.asl)aslHit(r,'kGrace');
-  shotVerdict(r,kk);
-  shotFire(r,true,kk);
-  if(C.tone.on)Au.chargeFire(kk,shotChgBand(kk)===1);
-  return;
- }
  // power outranks finesse; without it finesse + kick is the forward pin
  if(!p&&shotsOn()&&shotPinFwdPress(r,m))return;
- shotFire(r,p||k>=0,k);
+ shotFire(r,p);
 }
 
-// --- the per-frame state machine ---
-// one pad stepped on its own (what tools/shots-harness.js drives; the game steps the merge in shotSeatsUpdate); frame time, not sim time; true when it fired
-function shotPadUpdate(dt,gp,s,r,TC,stickD){
- if(!shotsOn()){shotReset(r);return false;}
- return shotStep(dt,r,shotPadRead(SHOT_TMP,gp,TC,stickD));
+// --- the per-frame step ---
+// one pad stepped on its own (what tools/shots-harness.js drives; the game steps the merge in shotSeatsUpdate); frame time, not sim time
+function shotPadUpdate(dt,gp,s,r,TC){
+ if(!shotsOn()){shotReset(r);return;}
+ shotStep(dt,r,shotPadRead(SHOT_TMP,gp,TC));
 }
 function shotStep(dt,r,I){
- const C=SHOTC.charge,lt=I.lt,m=I.m;
- r.shotTrack=I.TC?shotAxisTrack(I.mt!=null?I.mt:m):1;
- // the window a let-go wind-up can still be fired in (shotKickEdge)
- if(r.chgGrace>0){r.chgGrace-=dt;if(r.chgGrace<=0){r.chgGrace=0;if(r.chg<0)r.chgRel=0;}}
-
- // WHO IS HOLDING THE WIND-UP — see SHOT_SRCS above.
- let src=null,depth=0;
- if(C.on&&r.kickT<0&&!r.pinB){   // power on a pinned ball is the pin shot's, not a wind-up (it would drop the pin)
-  const own=r.chgSrc?shotSrcDepth(I,r.chgSrc):0;
-  if(own>0){src=r.chgSrc;depth=own;}
-  else for(let i=0;i<SHOT_SRCS.length;i++){const d=shotSrcDepth(I,SHOT_SRCS[i]);if(d>0){src=SHOT_SRCS[i];depth=d;break;}}
- }
-
- // release: classic fires a swing; Total Control leaves the charge banked and decaying for the next contact
- let fired=false;
- if(r.chgSrc&&src!==r.chgSrc){
-  const k=r.chg,was=r.chgSrc;
-  r.chgSrc=null;r.chgA=null;
-  if(was!=='stick'&&C.needRaise){
-   // letting go is not a shot (needRaise): disarm at once, keep what it was worth for `grace` so a late kick still fires
-   r.chgRel=k;r.chgGrace=C.grace;r.chg=-1;
-   shotDisarm(r);
-  }else if(was!=='stick'){
-   const tap=(was==='kick'&&r.chgHeld<C.tapMax);
-   // stamp the verdict here (a Total Control chord release isn't the shot); before shotFire, which clears the state
-   shotVerdict(r,tap?-1:k);
-   // a wind-up let go is the shot; a tap of the kick button that would have held one is the pass unless power is held
-   shotFire(r,!tap||shotPowHeld(r),tap?-1:k);
-   r.chg=-1;fired=true;
-   if(C.tone.on)Au.chargeFire(k,shotChgBand(k)===1);
-  }else{
-   r.chgRel=k;                                  // Total Control: bank WHAT IT WAS WORTH at the release
-   // ...and discharge there: letting the chord go is the release gesture, so the sound belongs here
-   if(C.tone.on)Au.chargeFire(k,shotChgBand(k)===1);
-  }
- }
-
- // WIND UP, or bleed off what is left of an abandoned one.
- if(src){
-  if(r.chgSrc!==src){r.chgSrc=src;r.chg=Math.max(0,r.chg);r.chgRel=0;r.chgGrace=0;r.chgHeld=0;r.chgSweet=false;r.chgEndT=null;r.chgBlock=0;}
-  r.chgHeld+=dt;
-  r.chg=clamp(r.chg+C.rate*depth*dt,0,1);
-  shotArm(r,src==='stick'?shotStickMod(m):SWINGS.shoot,r.chg);
-  // the pull-back deepens with the charge and is fully back by the band's lower edge, so the band is a flat maximum; Total Control authors no angle
-  if(src!=='stick'){
-   const W=SWINGS.shoot.charge,full=W.pullA*r.kickDir,ask=clamp(W.sweetFrom>0?r.chg/W.sweetFrom:1,0,1);
-   r.chgA=shotPullCap(r,r.angle,full*ask);
-   // is the swing actually there? both tests: the angle alone reads blocked while the rod eases back, shotPullOk alone fires once it rests on the ball
-   const got=Math.abs(full)>1e-4?clamp(r.angle/full,0,1):1;
-   const deny=(shotPullOk>=1)?0:clamp(ask-got,0,1);
-   r.chgBlock=lerp(r.chgBlock||0,deny,Math.min(1,C.blockLerp*dt));
-  }else{r.chgA=null;r.chgBlock=0;}               // Total Control authors no angle: nothing to refuse
- }else if(r.chg>0&&!fired){
-  // an abandoned wind-up only fades: the release banks the worth (chgRel) and fades toward an ordinary swing (re-deriving would restore full power on the way down)
-  r.chg=Math.max(0,r.chg-C.decay*dt);
-  if(r.chg<=0){r.chg=-1;r.chgRel=0;shotDisarm(r);}
-  else{
-   const f=r.chgRel>0?clamp(r.chg/r.chgRel,0,1):0;
-   r.shotOn=true;
-   const SW=shotStickMod(m);
-   r.shotPow=(SW?SW.pow:1)*lerp(1,shotChgPow(r.chgRel),f);
-   r.shotCtl=clamp((SW?SW.ctl:1)*lerp(1,shotChgCtl(r.chgRel),f),0,1);
-   r.shotExert=SW?SW.exert:1;
-   r.shotOver=shotChgOver(r.chgRel)*f;             // a fading bank beats the cap by less, down to nothing
-  }
- }
-
- // readout: the audio teaches the band (a tick rate, one mark on the way in); tremble amplitude is the overcharge
- if(r.chg>=0){
-  const band=shotChgBand(r.chg),blk=r.chgBlock||0,good=(band===1&&blk<C.blockAt);
-  if(C.tone.on){
-   // fed, not ticked (audio.js owns a held voice that fades itself); drained while the swing is refused so the tone stops with the rod
-   Au.chargeFeed(r.chg*(1-blk),band);
-   // a blocked wind-up must not earn the band mark; blocked mid-band plays the dull mark
-   if(good!==r.chgSweet){r.chgSweet=good;if(good)Au.chargeMark(true);else if(band===2||blk>=C.blockAt)Au.chargeMark(false);}
-  }
-  const T=C.trem,ov=shotOver(r.chg);
-  r.trem=ov>0?T.amp*ov*Math.sin(r.chgHeld*T.hz):0;
- }else r.trem=0;
-
- // LT also makes the boot sticky (CONFIG.shots.hold); last so it reads this frame's charge
- shotHoldUpdate(r,lt);
- // ...and finesse + raise poses the pin, after the hold for the same reason
- shotPinInput(r,I,dt);
-
- return fired;
+ r.shotTrack=I.TC?shotAxisTrack(I.mt!=null?I.mt:I.m):1;
+ shotHoldUpdate(r,I.lt);                        // LT makes the boot sticky (CONFIG.shots.hold)
+ shotPinInput(r,I,dt);                          // ...and finesse + raise poses the pin, after the hold
 }
-// does the kick button still fire on press? false only where the charge was moved onto it (cfg.padChargeBtn)
-function shotKickPress(TC){
- if(!shotsOn()||TC||!SHOTC.charge.on||SHOTC.charge.needRaise)return true;   // needRaise: kick is the release, never the hold
- const cb=cfg.padChargeBtn||'rt';
- return cb!=='kick'&&cb!=='both';
-}
-// live charge for the readouts (fx.js held-rod marker); -1 when nothing is winding up
-function shotCharge(r){return (r&&shotsOn()&&r.chg>=0)?r.chg:-1;}
-// band of the live charge: -1 none, 0 building, 1 sweet, 2 overcooked
-function shotChargeBand(r){const k=shotCharge(r);return k<0?-1:shotChgBand(k);}
-// how much of the wind-up the sweep guard is refusing, 0..1 smoothed
-function shotChargeBlock(r){return (r&&shotsOn()&&r.chg>=0)?(r.chgBlock||0):0;}
