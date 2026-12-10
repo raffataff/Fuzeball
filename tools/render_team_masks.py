@@ -111,6 +111,7 @@ FIGURINES = {
     "rocko":        {"stem": "rocko2",    "team": ["kit_rocko", "kit_rocko_badge"], "hair": []},
     "manrichie":    {"stem": "richie",    "team": ["kit_richie"], "hair": ["kit_richie_hair"]},
     "manDeano":     {"stem": "deano",     "team": ["kit_deano"], "hair": []},
+    "manTank":      {"stem": "tank",      "team": ["kit_tank"], "hair": ["kit_tank_hair"]},
     "womanMaria":   {"stem": "maria",     "team": ["kit_maria2"], "hair": ["kit_maria2_hair"]},
     "womanKimi":    {"stem": "kimi",      "team": ["kit_kimi"], "hair": ["kit_kimi_hair"]},
     "womanTalia":   {"stem": "talia",     "team": ["kit_talia", "kit_talia_centre"],
@@ -126,6 +127,7 @@ FIGURINES = {
     "alienKatum":   {"stem": "katum",     "team": ["kit_Katum"], "hair": []},
     "alienKodus":   {"stem": "kodus",     "team": ["kit_Kodus", "kit_kodus_centre"], "hair": []},
     "alienZargon":  {"stem": "zargon",    "team": ["kit_Zargon", "kit_zargon_centre"], "hair": []},
+    "alienKang":    {"stem": "kang",      "team": ["kit_kang"], "hair": []},
 }
 
 IS_5X = bpy.app.version[0] >= 5

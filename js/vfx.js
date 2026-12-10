@@ -509,7 +509,7 @@ function vfxCannon(pos){
  const x=pos.x,y=Math.max(pos.y,1.5),z=pos.z;
  if(cfg.particles){
   vfxBlast(2,x,y,z,0,0,0,C.core.life,C.core.size[0],C.core.size[1],[1,0.95,0.8],C.core.power,fire);
-  vfxBlast(2,x,y+2,z,0,0,0,0.55,22,36,fire,1.1,body);
+  vfxBlast(2,x,y+2,z,0,0,0,C.body.life,C.body.size[0],C.body.size[1],fire,C.body.power,body);
   for(let i=0;i<C.puffs.n;i++){
    const s=C.puffs.size,sp=C.puffs.spread[1];
    vfxBlast(0,x+rand(-1,1)*sp,y+rand(-1,5),z+rand(-1,1)*sp,0,0,0,vfxRg(C.puffs.life),s[0]*rand(.8,1.2),s[1]*rand(.8,1.3),fire,C.puffs.power,body,i*0.03);

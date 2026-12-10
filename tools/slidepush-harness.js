@@ -31,7 +31,7 @@ const stubs=[
 "function aimAssist(){} function wallAssist(){} function passFaceOK(){return true;} function shotSpray(){}",
 "function shotConsume(r){if(r.shotOn){r.shotOn=false;r.shotPow=1;r.shotCtl=1;}}",
 "function momContact(){} function msContact(){} function dbgHit(){} function isUserRod(){return true;}",
-"function makeBall(){return null;} function syncBall(){} function notice(){}",
+"function makeBall(){return null;} function syncBall(){} function notice(){} function fireCharge(){}",
 "var SHOTC=CONFIG.shots;",                         // shots.js alias; sliced below it
 "var STC=CONFIG.stats;",                          // stats.js alias; not loaded here
 "function ST(r,k){return STC.base;}",              // base 5 = every stat multiplier is exactly 1

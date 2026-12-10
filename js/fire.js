@@ -1,11 +1,11 @@
 'use strict';
 // ================= FIRE: the fireball =================
-// the ball is molten (fireCoreMat: a dark crust with glowing seams in the ball's own space, so it rolls) inside a flame raymarched through a teardrop that trails it and rises when it is still: one instanced draw for every burning ball
+// the ball is molten (fireCoreMat: a dark crust with glowing seams in the ball's own space, so it rolls) inside a flame raymarched through a teardrop that trails it and rises when it is still: one instanced draw for every burning ball; a type with a `charge` block (ballTypes) starts cold, its seams, embers and light rising with the charge, and catches at full (balls.js fireCharge)
 // embers shed as it runs, a flare and sparks on a hard hit or bounce, its pooled light flickers; the sprite trail is off for it (fireOwns, fx.js spawnTrail)
 // fireFeed rides heatFeed (main.js live balls, replay.js ghosts), fireSkin rides loadBallModel (models.js), fireBuild rides the warm pass (fracture.js), fireUpdate rides fxUpdate; tuning in CONFIG.fx.fire
 
 const FIC=CONFIG.fx.fire;
-const FIRE={u:null,cu:null,fu:null,core:null,mesh:null,A:null,n:0,dt:0,heat:0,tick:0,ek:null,steps:0};
+const FIRE={u:null,cu:null,fu:null,core:null,mesh:null,A:null,n:0,dt:0,heat:0,chg:-1,tick:0,ek:null,steps:0};
 const _fiV=new THREE.Vector3(),_fiW=new THREE.Vector3(),_fiC=new THREE.Color();
 
 // --- shaders ---
@@ -68,7 +68,7 @@ const FIRE_CORE_BUMP=`
 const FIRE_CORE_EM=`
 float fiR=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),uCr.w);
 float fiTp=clamp((0.55+0.45*fiH)*(0.85+0.15*sin(uT*uCr.x+fiA*9.0))+uHeat*0.25,0.0,1.0);
-totalEmissiveRadiance+=fiRamp(fiTp)*fiS*uCo.z*(0.4+fiTp)+fiRamp(0.25+0.2*fiH)*fiG*(1.0-fiS)*uCo.z*0.35+fiRamp(0.2)*uCr.y*(0.3+fiH)+fiRamp(0.5)*fiR*uCr.z;
+totalEmissiveRadiance+=(fiRamp(fiTp)*fiS*uCo.z*(0.4+fiTp)+fiRamp(0.25+0.2*fiH)*fiG*(1.0-fiS)*uCo.z*0.35+fiRamp(0.2)*uCr.y*(0.3+fiH)+fiRamp(0.5)*fiR*uCr.z)*uChg;
 `;
 // the flame: a camera-facing quad over the capsule round the trail axis, sized to its silhouette
 const FIRE_VS=`
@@ -152,7 +152,7 @@ function fireNoiseTex(){
 function fireSetup(){
  if(FIRE.u)return;
  FIRE.u={uT:{value:0},uNz:{value:fireNoiseTex()},uK0:{value:new THREE.Vector3()},uK1:{value:new THREE.Vector3()},uK2:{value:new THREE.Vector3()},uK3:{value:new THREE.Vector3()}};
- FIRE.cu=Object.assign({uHeat:{value:0},uCrust:{value:new THREE.Vector3()},uCo:{value:new THREE.Vector4()},uCr:{value:new THREE.Vector4()},uCb:{value:0}},FIRE.u);
+ FIRE.cu=Object.assign({uHeat:{value:0},uChg:{value:1},uCrust:{value:new THREE.Vector3()},uCo:{value:new THREE.Vector4()},uCr:{value:new THREE.Vector4()},uCb:{value:0}},FIRE.u);
  FIRE.fu=Object.assign({uFl:{value:new THREE.Vector4()},uFm:{value:new THREE.Vector4()}},FIRE.u);
  fireTune();
 }
@@ -182,7 +182,7 @@ function fireCoreMat(){
   f=shRep(f,'#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,0.3,fiS);','fire core roughnessmap_fragment');
   f=shRep(f,'#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+FIRE_CORE_BUMP,'fire core normal_fragment_maps');
   f=shRep(f,'#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+FIRE_CORE_EM,'fire core emissivemap_fragment');
-  sh.fragmentShader='varying vec3 vFiP;\nuniform float uT;uniform float uHeat;uniform vec3 uCrust;uniform vec4 uCo;uniform vec4 uCr;uniform float uCb;\n'+FIRE_GLSL+FIRE_CORE_PARS+f;
+  sh.fragmentShader='varying vec3 vFiP;\nuniform float uT;uniform float uHeat;uniform float uChg;uniform vec3 uCrust;uniform vec4 uCo;uniform vec4 uCr;uniform float uCb;\n'+FIRE_GLSL+FIRE_CORE_PARS+f;
  };
  m.customProgramCacheKey=()=>'fireCore';
  FIRE.core=m;return m;
@@ -213,18 +213,19 @@ function fireBuild(){
 }
 
 // --- per ball ---
-function fireOwns(b){return !!(b&&b.fs&&b.fs.on&&FIRE.mesh);}
-// one burning ball on screen this frame: p its position, v its velocity (null = keep the last), dt sim seconds since the last feed, o what carries its state (the ball, a replay ghost's shim), l its pooled light or null
+function fireOwns(b){return !!(b&&b.fs&&b.fs.on&&b.fs.ign>0.01&&FIRE.mesh);}   // a cold fireball keeps the sprite trail
+// one fireball on screen this frame: p its position, v its velocity (null = keep the last), dt sim seconds since the last feed, o what carries its state (the ball, a replay ghost's shim; o.fz its charge, 1 = alight), l its pooled light or null
 function fireFeed(key,p,v,dt,o,l){
  if(!o)return;
  if(FIC.on&&!FIRE.mesh)fireBuild();
  if(!FIC.on||!FIRE.mesh||FIC.types.indexOf(key)<0){if(o.fs)o.fs.on=false;return;}
+ const BT=BALL_TYPES[key],CH=FIC.charge,lit=!(BT&&BT.charge)||(o.fz||0)>=1,chg=lit?1:clamp(o.fz||0,0,1),cold=lit?0:chg;   // cold: the charge of a ball not yet alight
  let s=o.fs;
- if(!s)s=o.fs={on:false,tk:0,nf:0,T:new THREE.Vector3(0,1,0),L:0,v:new THREE.Vector3(),off:new THREE.Vector3(),fl:0,ign:0,em:0};
+ if(!s)s=o.fs={on:false,tk:0,nf:0,T:new THREE.Vector3(0,1,0),L:0,v:new THREE.Vector3(),off:new THREE.Vector3(),fl:0,ign:0,em:0,lit:false};
  const fresh=!s.on||FIRE.tick-s.tk>2;   // a new ball, or one not seen for a while (the next replay): no swing, no flare off a stale speed
  if(fresh){
-  if(!s.on){s.ign=S.phase==='replay'?1:0;s.fl=0;s.off.set(rand(0,256),rand(0,256),rand(0,256));}
-  s.on=true;s.nf=0;s.em=0;
+  if(!s.on){s.ign=S.phase==='replay'&&lit?1:0;s.fl=0;s.off.set(rand(0,256),rand(0,256),rand(0,256));}
+  s.on=true;s.nf=0;s.em=0;s.lit=lit;
   if(v)s.v.copy(v);
  }
  s.tk=FIRE.tick;
@@ -232,8 +233,10 @@ function fireFeed(key,p,v,dt,o,l){
  if(v){
   const dv=_fiW.subVectors(v,s.v).length();
   s.v.copy(v);
-  if(d>0&&s.nf>2&&dv>FIC.flare.dv)fireFlare(s,p,dv);
+  if(d>0&&s.nf>2&&dv>FIC.flare.dv&&s.lit)fireFlare(s,p,dv);
  }
+ if(lit&&!s.lit&&d>0)fireIgnite(s,p);
+ s.lit=lit;
  if(d>0)s.nf++;
  const vx=s.v.x,vy=s.v.y,vz=s.v.z,sp=Math.hypot(vx,vy,vz);
  // the flame trails the ball and rises when it is still
@@ -244,9 +247,9 @@ function fireFeed(key,p,v,dt,o,l){
  s.L+=(Math.min(BALL_R*(F.rest+sp*F.len),F.maxLen)-s.L)*k;
  s.off.addScaledVector(s.T,Math.min(F.flow[0]+sp*F.flow[1],F.flowMax)*F.scale*d);
  s.off.set(s.off.x%256,s.off.y%256,s.off.z%256);
- s.ign=Math.min(1,s.ign+d/Math.max(0.01,F.ign));
+ s.ign=lit?Math.min(1,s.ign+d/Math.max(0.01,F.ign)):Math.max(0,s.ign-d/Math.max(0.01,CH.out));   // catches over flame.ign, dies over charge.out
  s.fl=Math.max(0,s.fl-d*FIC.flare.decay);
- if(FIRE.n<FIC.max){
+ if(s.ign>0.001&&FIRE.n<FIC.max){
   const i4=FIRE.n*4,A=FIRE.A,a=A.aA.array,b=A.aB.array,c=A.aC.array,e=A.aD.array,G=FIC.flare,sw=1+G.grow*s.fl;
   a[i4]=p.x;a[i4+1]=p.y;a[i4+2]=p.z;a[i4+3]=BALL_R*sw;
   b[i4]=s.T.x;b[i4+1]=s.T.y;b[i4+2]=s.T.z;b[i4+3]=s.L*sw;
@@ -256,14 +259,15 @@ function fireFeed(key,p,v,dt,o,l){
  }
  if(d>FIRE.dt)FIRE.dt=d;
  if((o.hot||0)>FIRE.heat)FIRE.heat=o.hot;
- if(d>0)fireShed(s,p,sp,d);
- if(l)fireLight(s,p,l);
-}
-// embers off the flame
-function fireShed(s,p,sp,d){
+ if(chg>FIRE.chg)FIRE.chg=chg;
+ if(d>0)fireShed(s,p,sp,d,Math.max(s.ign,cold*CH.smoulder));
+ if(l)fireLight(s,p,l,Math.max(s.ign,cold*CH.glow));
+}// embers off the flame
+// embers off the flame, or a few off a ball still charging; e = how alight it is (0..1)
+function fireShed(s,p,sp,d,e){
  if(!cfg.particles||typeof vfxLive!=='function'||!vfxLive())return;
  const E=FIC.embers,R=BALL_R,T=s.T,v=s.v,ek=FIRE.ek;
- s.em+=lerp(E.rate[0],E.rate[1],clamp(sp/E.ref,0,1))*d*s.ign;
+ s.em+=lerp(E.rate[0],E.rate[1],clamp(sp/E.ref,0,1))*d*e;
  for(let n=0;s.em>=1&&n<12;n++){
   s.em-=1;
   const q=vfxSphere(),r=R*rand(0.9,1.25),a=rand(0,0.5)*s.L,w=vfxRg(E.speed),qx=q[0],qy=q[1],qz=q[2],soft=Math.random()<0.35;
@@ -272,8 +276,7 @@ function fireShed(s,p,sp,d){
    vfxRg(E.life),Math.random()<0.45?ek[0]:ek[1],E.power*rand(0.7,1.1),vfxRg(E.size)*(soft?2:1),E.drag,E.rise,soft?0:0.03,soft?4:2,0);
  }
  if(s.em>=1)s.em=0;
-}
-// a hit or a bounce: the flame swells and brightens, a flash and a fan of sparks along the new heading
+}// a hit or a bounce: the flame swells and brightens, a flash and a fan of sparks along the new heading
 function fireFlare(s,p,dv){
  const G=FIC.flare,k=clamp((dv-G.dv)/(G.dv*3),0,1);
  s.fl=Math.max(s.fl,0.5+0.5*k);
@@ -286,10 +289,17 @@ function fireFlare(s,p,dv){
   vfxSpk(p.x,p.y,p.z,q[0]*w,q[1]*w,q[2]*w,rand(0.25,0.6),Math.random()<0.6?ek[0]:ek[1],G.power*rand(0.7,1.1),rand(0.1,0.22),2.0,1,0.04,1,0);
  }
 }
-function fireLight(s,p,l){
+// it catches: a full flare and a ring off the pitch
+function fireIgnite(s,p){
+ fireFlare(s,p,FIC.flare.dv*4);
+ if(!cfg.particles||typeof vfxLive!=='function'||!vfxLive())return;
+ const R=FIC.charge.ring,ek=FIRE.ek;
+ vfxBlast(1,p.x,0.3,p.z,0,1,0,R.life,1.5,R.size,ek[2],R.power,ek[1]);
+}
+function fireLight(s,p,l,e){
  const L=FIC.light,t=FIRE.u.uT.value,f=0.55*Math.sin(t*17.3)+0.3*Math.sin(t*29.1+1.7)+0.15*Math.sin(t*51.7+0.4);
  l.position.set(p.x,p.y+L.up,p.z);
- l.intensity=L.base*s.ign*(1+L.flicker*f)*(1+L.flare*s.fl);
+ l.intensity=L.base*e*(1+L.flicker*f)*(1+L.flare*s.fl);
 }
 
 // --- per frame ---
@@ -301,8 +311,9 @@ function fireUpdate(rdt){
  FIRE.tick++;
  FIRE.u.uT.value=(FIRE.u.uT.value+FIRE.dt)%1000;
  FIRE.cu.uHeat.value=FIRE.heat;
+ if(FIRE.chg>=0)FIRE.cu.uChg.value=lerp(FIC.charge.seam,1,FIRE.chg);   // the core's seams glow with the charge (one material: the hottest fireball fed; none fed keeps the last)
  M.geometry.instanceCount=n;
  M.visible=n>0;
  if(n)for(const k in FIRE.A)FIRE.A[k].needsUpdate=true;
- FIRE.n=0;FIRE.dt=0;FIRE.heat=0;
+ FIRE.n=0;FIRE.dt=0;FIRE.heat=0;FIRE.chg=-1;
 }

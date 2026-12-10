@@ -2,7 +2,7 @@
 // ===== seats: who is holding which rod =====
 // a seat is one human: a team, input devices and the rod they hold; S.seats is the source of truth (empty = AI showdown / spectate); a one-seat match plays as before (the default seat claims every device)
 // devices are a set per seat: 'kbd', 'mouse', 'pad0'..'pad3', 'pad*' (any pad, the solo default); seatForDev(tok) resolves exact match then a 'pad*' holder; an unclaimed device does nothing
-// setSeatCtrl skips rods another seat holds; a `lockRole` seat has a one-rod list and can't switch
+// setSeatCtrl skips rods another seat holds; a `lockRole` seat switches only inside its set (seatRoleSplit)
 
 // every device token a seat can claim, in the lobby's join order; pad tokens come from CONFIG.seats.maxPads (one keyboard and one mouse, so N players needs N-2 pads at best)
 const SEAT_DEVS=['kbd','mouse'];
@@ -21,7 +21,7 @@ function makeSeat(team,devs,lockRole){
   carryRs:0,       // ...the angle axis at the switch: the carry lasts until the stick leaves it
   kickW:-1,        // a pad kick waiting for LT to reach the pass depth: s waited, -1 none (js/input.js, shots.js shotChordWait)
   kickR:null,      // ...and the rod it was pressed on
-  shotRod:null,    // rod this seat drove last frame, so js/shots.js can clear a wind-up left on a rod it let go of
+  shotRod:null,    // rod this seat drove last frame, so js/shots.js can reset a rod it let go of
   holdRod:null,    // rod the auto-switch is currently withholding mid-save (js/ai.js autoHoldRod)
   holdT:0,         // …and when that started, so handover.maxHold can expire it
   slideArm:0,      // slide input is ignored until this time (a hand-over must not inherit the swipe in progress)
@@ -30,20 +30,34 @@ function makeSeat(team,devs,lockRole){
 // the default solo seat: one human, every device (keeps a plain quick match identical)
 function soloSeat(team,lockRole){return makeSeat(team,['kbd','mouse','pad*'],lockRole);}
 
-// give every seat its switchable rod list (its team's rods goal to goal; a lockRole seat gets one); after the rods exist
+// ---- rod sets ----
+// lockRole: null = AUTO (shares out what no teammate picked), 'BACK' / 'FRONT' = that pair, or one role
+const SEAT_ROLES=['GK','DEF','MID','ATT'];
+const SEAT_SETS={BACK:['GK','DEF'],FRONT:['MID','ATT']};
+function seatSetRoles(k){return!k?null:SEAT_SETS[k]||[k];}
+// specs [{team,lockRole}] -> the roles each holds: picks first (a clash with an earlier pick plays AUTO), then AUTO seats split the rest back to front, a spare rod to the back
+// shared by the lobby and seatBindRods, so the cards show what the match gives
+function seatRoleSplit(specs){
+ const out=specs.map(()=>[]);
+ for(let t=0;t<2;t++){
+  const used=new Set(),auto=[];
+  specs.forEach((s,i)=>{if(s.team!==t)return;const R=seatSetRoles(s.lockRole);
+   if(R&&R.every(x=>!used.has(x))){R.forEach(x=>used.add(x));out[i]=R.slice();}else auto.push(i);});
+  const left=SEAT_ROLES.filter(x=>!used.has(x)),n=auto.length;
+  let k=0;auto.forEach((i,j)=>{const c=Math.floor(left.length/n)+(j<left.length%n?1:0);out[i]=left.slice(k,k+c);k+=c;});
+ }
+ return out;
+}
+// give every seat its switchable rod list (its share of the team's rods, goal to goal); after the rods exist
 function seatBindRods(){
- const claimed=[];                            // rods already handed to an EARLIER lockRole seat
- S.seats.forEach(s=>{
-  const mine=rods.filter(r=>r.team===s.team).sort((a,b)=>a.x-b.x);
-  // a lockRole seat has one rod, so if a teammate already locked the same role drop the lock rather than weld two players to one handle (rosSetRole is the first guard)
-  const lock=s.lockRole?mine.find(r=>r.role===s.lockRole):null;
-  if(lock&&claimed.indexOf(lock)<0){s.rods=[lock];claimed.push(lock);}
-  else s.rods=mine;
+ const R=seatRoleSplit(S.seats);
+ S.seats.forEach((s,i)=>{
+  const mine=rods.filter(r=>r.team===s.team).sort((a,b)=>a.x-b.x),own=mine.filter(r=>R[i].indexOf(r.role)>=0);
+  s.rods=own.length?own:mine;
   s.ctrl=0;
  });
- // opening rod: MID if reachable, then push each seat off a rod already spoken for, by hand (setSeatCtrl would stamp S.lastSwitch and click)
- // a seat yields to an earlier seat or to any single-rod lockRole seat
- S.seats.forEach(s=>{const mi=s.rods.findIndex(r=>r.role==='MID');if(mi>=0)s.ctrl=mi;});
+ // opening rod: the first of MID, DEF, ATT the seat has; then push each seat off a rod already spoken for, by hand (setSeatCtrl would stamp S.lastSwitch and click)
+ S.seats.forEach(s=>{for(const p of['MID','DEF','ATT']){const mi=s.rods.findIndex(r=>r.role===p);if(mi>=0){s.ctrl=mi;break;}}});
  S.seats.forEach((s,i)=>{
   const n=s.rods.length;if(n<2)return;
   for(let t=0;t<n;t++){
@@ -83,6 +97,7 @@ function clearRodAI(r){
  if(!r)return;
  r.raiseKeep=!!r.raise;                     // inherited raise — released by rodRaiseRelease / userControlUpdate
  if(!r.raiseKeep)r.behindFlag=false;
+ if(r.act==='wall'){r.pinPose=false;r.pinA=null;}r.wpPh=null;   // the wall pop's foot pose
  r.act=null;r.heldFwd=false;r.rvUntil=0;r.rvReady=false;r.ttOn=false;r.ttPh=null;r.puPh=null;r.puB=false;
  // the rod holds its ground: r.target was left at the AI's destination and keyboard/pad add to it, so pin it to the live offset
  r.target=r.offset;r.slideV=0;

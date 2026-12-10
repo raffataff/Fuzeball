@@ -62,13 +62,12 @@ function loop(t){
    if(!stepped)for(const b of S.balls)b.m.position.copy(b.cur); // undo last frame's interp → true sim state
    for(const b of S.balls)b.prev.copy(b.m.position);
    for(const r of rods){r.iPrevOff=r.offset;r.iPrevAng=r.angle;}
-   if(S.phase==='play'){aiUpdate(FIXED);userControlUpdate(FIXED);powerupUpdate(FIXED);deadBallUpdate(FIXED);cannonballUpdate(FIXED);}
+   if(S.phase==='play'){aiUpdate(FIXED);userControlUpdate(FIXED);powerupUpdate(FIXED);deadBallUpdate(FIXED);cannonballUpdate(FIXED);chargeUpdate(FIXED);}
    else if(S.phase==='count'&&!(S.show&&S.show.walk))userControlUpdate(FIXED);   // input is frozen while the walkout plays
    updateRods(FIXED);
    physics(FIXED);
    for(const b of S.balls)b.cur.copy(b.m.position);
-   if(S.phase==='play')recordReplay(); // flight recorder (replay.js): a few float writes into a ring buffer
-                                       // post-physics gate on purpose: the goal step isn't recorded, so the buffer ends with the ball at the line
+   if(S.phase==='play'||S.phase==='goal')recordReplay(); // flight recorder (replay.js); in the goal phase it keeps only the scored ball's run into the net
    S.time+=FIXED;physAcc-=FIXED;steps++;stepped=true;
   }
   perfAdd('p','sim');perfSteps(steps);   // steps pinned at SIM.maxSteps is the cost-latch signature
@@ -93,9 +92,9 @@ function loop(t){
     for(const r of rods){
      if(r.iOff===undefined){r.iOff=r.iPrevOff=r.offset;r.iAng=r.iPrevAng=r.angle;}
     r.pivot.position.z=lerp(r.iPrevOff,r.iOff,alpha);
-    // r.trem (the overcharge tremble, js/shots.js) and feelPose (follow-through, the goal blast's spin) go on the display pose, not r.angle: angVel is differenced from r.angle, so a shaking sim boot would kick the ball
+    // feelPose (follow-through, the goal blast's spin) goes on the display pose, not r.angle: angVel is differenced from r.angle, so a moving sim boot would kick the ball
     const a=lerpAng(r.iPrevAng,r.iAng,alpha);
-    r.pivot.rotation.z=a+(r.trem||0)+(fp?feelPose(r,a,rdt):0);
+    r.pivot.rotation.z=a+(fp?feelPose(r,a,rdt):0);
    }
    // casters moved: the frozen shadow map (CONFIG.render.shadow.autoUpdate:false) needs a redraw; gated on a sim step or alpha moving, so a photo/training freeze holds the map
    if(stepped||alpha!==lastAlpha){shadowDirty();lastAlpha=alpha;}

@@ -306,15 +306,15 @@ function lgPlayerFixture(){const pd=playerDiv(),R=LG.divs[pd].fixtures[LG.round]
 /* ---- figurine render image map ---- */
 const RENDER_STEM={
  cyborg:'cyborg',deltaborg:'deltaborg',irnman:'irnman',mechaMan:'mechaman',stormer:'stormer',
- rocko:'rocko',manrichie:'richie',manDeano:'deano',manLeo:'leo',womanMaria:'maria',womanKimi:'kimi',
+ rocko:'rocko',manrichie:'richie',manDeano:'deano',manLeo:'leo',manTank:'tank',womanMaria:'maria',womanKimi:'kimi',
  womanTalia:'talia',womanTanya:'tanya',womanSasha:'sasha',womanSandy:'sandy',womanFaye:'faye',
  womanZaneesh:'zaneesh',alienTamirok:'tamirok',alienGrimlot:'grimlot',alienKatum:'katum',
- alienKodus:'kodus',alienZargon:'zargon',alienDrako:'drako',alienAda:'ada',alienZorloth:'zorloth',animalAzlar:'azlar'};
+ alienKodus:'kodus',alienZargon:'zargon',alienDrako:'drako',alienAda:'ada',alienZorloth:'zorloth',animalAzlar:'azlar',alienKang:'kang'};
 function modelRender(id){const s=RENDER_STEM[id];return s?'assets/renders/render_'+s+'_cycles.png':null;}
 
 const MASK_STEMS=new Set([
- 'cyborg','deltaborg','irnman','mechaman','stormer','rocko','leo', 'richie','deano','maria','kimi',
- 'talia','tanya','sasha','sandy','faye','zaneesh','tamirok','grimlot','katum','kodus','zargon','drako','ada','zorloth','azlar']);
+ 'cyborg','deltaborg','irnman','mechaman','stormer','rocko','leo','tank','richie','deano','maria','kimi',
+ 'talia','tanya','sasha','sandy','faye','zaneesh','tamirok','grimlot','katum','kodus','zargon','drako','ada','zorloth','azlar','kang']);
 
 
 function modelRenderMask(id){
@@ -455,6 +455,7 @@ function renderLgTape(op){
   '<div class="lgTapeVs"><span>VS</span></div>'+
   teamCard(them.col,them.name,offB,defB,tapeFig(them.col,rB,kB,true,to?to.name:'?'));
  $('lgTapeRound').textContent='ROUND '+(LG.round+1)+' / '+LG.divs[playerDiv()].fixtures.length;
+ const ob=$('lgTapeObj');if(ob)ob.innerHTML=typeof obListHTML==='function'?obListHTML($('lgControl').value==='watch'):'';
 }
 function lgPlayMatch(){
  const fx=lgPlayerFixture();if(!fx)return;
@@ -464,6 +465,7 @@ function lgPlayMatch(){
  S.lg={op,diff:(pdConf&&pdConf.diff)||LGC.baseDiff,names:[T[pid].name,T[op].name],cols:[T[pid].col,T[op].col],rec:false,
         prevKit:{redColor:cfg.redColor,blueColor:cfg.blueColor,modelRed:cfg.modelRed,modelBlue:cfg.modelBlue,special:cfg.special,power:cfg.power}};
  const sel=$('lgControl').value;
+ if(sel!=='watch'&&typeof obStart==='function')obStart();   // matchday objectives (js/lgobj.js)
  $('league').classList.add('hidden');
  cfg.redColor=T[pid].col;cfg.modelRed=T[pid].model;cfg.blueColor=T[op].col;cfg.modelBlue=T[op].model;cfg.special=LG.special;cfg.power=LG.power;
    document.documentElement.style.setProperty('--c0',cfg.redColor);
@@ -484,6 +486,7 @@ lgVenueEnter(lgDivVenue(playerDiv()),()=>{venueDone=true;check();},{silent:true}
 }
 function lgRecord(w){ 
  if(!LG||!S.lg||S.lg.rec)return;S.lg.rec=true;
+ if(typeof obEnd==='function')obEnd();   // pays before the round moves on (js/lgobj.js)
  const prevRanks=[];for(let t=0;t<3;t++)prevRanks[t]=lgOrderDiv(t).map(e=>e.i);
  const pd=playerDiv(),pdiv=LG.divs[pd];
  const fx=lgPlayerFixture(),round=pdiv.fixtures[LG.round],res=[];
@@ -560,8 +563,8 @@ function lgSeasonEarn(){
    }
   }
   const promoteBonus=se.playerFate==='promoted'?(se.playerPos===1?LGC.upPromote1:LGC.upPromote2):0;
-  const champBonus=se.playerFate==='champion'?LGC.upChampTop:0;
-  return {w,l,gf,ga,cs,earned:w*LGC.upWin+l*LGC.upLoss+cs*LGC.upCleanSheet+promoteBonus+champBonus,avail:LG.teams[pid].up};
+  const champBonus=se.playerFate==='champion'?LGC.upChampTop:0,ob=typeof obSeasonParts==='function'?obSeasonParts():0;
+  return {w,l,gf,ga,cs,ob,earned:w*LGC.upWin+l*LGC.upLoss+cs*LGC.upCleanSheet+promoteBonus+champBonus+ob,avail:LG.teams[pid].up};
 }
 // ---- the season-end screen ----
 // one screen at 1280x800, no scrolling: the verdict (where you play next season) | your season's numbers, the three final tables top tier first, the squad's stats
@@ -594,7 +597,7 @@ function lgSEBanner(se,v){
 function lgSETiles(r){
   const t=(k,v,s,c)=>'<div class="lgSETile'+(c?' '+c:'')+'"><span class="k">'+k+'</span><span class="v">'+v+'</span><span class="s">'+s+'</span></div>';
   return '<div class="lgSEPanel lgSETiles">'+t('RECORD',r.w+'–'+r.l,'won '+r.w+' · lost '+r.l)+t('GOALS',r.gf+'–'+r.ga,'difference '+lgSEGd(r.gf-r.ga))+
-   t('CLEAN SHEETS',r.cs,'wins to nil')+t('PARTS EARNED','+'+r.earned+' '+ico('cog','icoInline'),r.avail+' to spend in Squad','gold')+'</div>';
+   t('CLEAN SHEETS',r.cs,'wins to nil')+t('PARTS EARNED','+'+r.earned+' '+ico('cog','icoInline'),(r.ob?r.ob+' from objectives · ':'')+r.avail+' to spend','gold')+'</div>';
 }
 // a division's final table, a line where promotion and relegation fall saying where those clubs go
 function lgSETable(d,mine){
@@ -777,6 +780,7 @@ function renderLgFix(){
  $('lgPlay').classList.toggle('hidden',done);
  $('lgControlRow').classList.toggle('hidden',done);
  if(done){
+  $('lgObj').innerHTML='';
   const isPlayer=dv.champ===T[pid].name;
   $('lgFixture').innerHTML=ico('trophy','icoInline')+' <span style="color:'+(isPlayer?T[pid].col:'var(--gold)')+';font-size:18px">'+(isPlayer?'YOU ARE THE CHAMPION':dv.champ+' TAKE THE TITLE')+'</span>';
   $('lgRound').innerHTML='<div class="lgFixSm"><span></span><span class="lgVs">CHAMPIONS</span><span></span></div>';
@@ -785,6 +789,7 @@ function renderLgFix(){
  const op=lgNextOpp(),order=lgOrderDiv(pd);
  const side=ti=>({name:T[ti].name,col:T[ti].col,meta:lgOrd(order.findIndex(e=>e.i===ti)+1)+' · '+T[ti].p+' pts'});
  $('lgFixture').innerHTML=lgMatchHTML(side(pid),side(op));
+ lgObjRender();
  const os=$('lgFixture').querySelector('.lgMs.op');os.title='Show in the Opponent panel';os.onclick=()=>{renderLgScout(op);Au.ui();};
  let h='';
  for(const f of dv.fixtures[LG.round]){
@@ -793,6 +798,8 @@ function renderLgFix(){
  }
  $('lgRound').innerHTML=h?'<div class="lgRoundHead">Also this round</div>'+h:'';
 }
+// the fixture's matchday objectives under the head-to-head (js/lgobj.js)
+function lgObjRender(){const el=$('lgObj');if(el)el.innerHTML=typeof obListHTML==='function'?obListHTML($('lgControl').value==='watch'):'';}
 function renderLgLast(reveal){
  const pd=playerDiv(),dv=LG.divs[pd],r=LG.round-1,res=r>=0?dv.results[r]:null;
  $('lgLastPanel').classList.toggle('hidden',!res);
@@ -1109,6 +1116,7 @@ function cupPlayTie(){
   S.lg={cup:true,diff:CUP.diff||LGC.baseDiff,res:tie,names:[pa.name,pb.name],cols:[pa.col,pb.col],
         banner:'CHAMPIONS CUP · '+CUP.rounds[LG.cup.round],rec:false,prevKit:pk};
   const sel=$('cupControl').value;
+  if(sel!=='watch'&&typeof obStart==='function')obStart();   // matchday objectives (js/lgobj.js)
   $('league').classList.add('hidden');$('championsCup').classList.add('hidden');
   cfg.redColor=pa.col;cfg.modelRed=pa.model;cfg.blueColor=pb.col;cfg.modelBlue=pb.model;
   // match rules come from the league (not CUP.*): a tie plays to the qualifying season's goal target, clock, special balls and power-ups
@@ -1145,6 +1153,7 @@ function renderCupTape(oppId){ // mirror renderLgTape but read cup entrants (not
    '<div class="lgTapeVs"><span>VS</span></div>'+
    teamCard(them.col,them.name,offB,defB,tapeFig(them.col,rB,kB,true,to?to.name:'?'));
   $('lgTapeRound').textContent=CUP.rounds[LG.cup.round];
+  cupObjRender('lgTapeObj');
 }
 function cupWinnerOf(t){return t.res[0]>t.res[1]?t.a:t.b;}
 // a tie's res is indexed by a/b, but the player is always team 0 in the live match, so orient the scoreline here
@@ -1176,6 +1185,7 @@ function awardCupWin(){
 function cupRecord(w){ // called by endMatch while S.lg.cup is live
   if(!LG||!LG.cup||!S.lg||!S.lg.cup||S.lg.rec)return;S.lg.rec=true;
   const cup=LG.cup,round=cup.round,ties=cup.roundsTies[round],tie=S.lg.res,pid=LG.playerId;
+  if(typeof obEnd==='function')obEnd();   // pays before the round moves on (js/lgobj.js)
   tie.res=cupTieRes(tie,S.score[0],S.score[1]);tie.played=true;
   for(const t of ties){if(t===tie)continue;const ea=cupEnt(t.a),eb=cupEnt(t.b);t.res=lgSimBlds(ea.bld,eb.bld,lgMins());t.played=true;}
   const last=round>=CUP.rounds.length-1;
@@ -1236,6 +1246,7 @@ function renderCupFix(){
   $('cupSettingsPanel').classList.toggle('hidden',!tie);
   $('cupPlay').classList.toggle('hidden',!tie);
   $('cupControlRow').classList.toggle('hidden',!tie);
+  $('cupObj').innerHTML='';
   seedRuleCtls(CUP_RULE_IDS);
   // Its OWN key, not LG.control: a lock picked for a league round shouldn't follow you into a final.
   $('cupControl').value=LG.cupControl!=null?LG.cupControl:(LG.control||''); // own key — a league-round lock shouldn't follow into a final
@@ -1243,10 +1254,12 @@ function renderCupFix(){
   const opp=cupEnt(tie.a==='player'?tie.b:tie.a);
   const side=e=>({name:e.name,col:e.col,meta:sd[e.id]?'Seed '+sd[e.id]:'Rating '+((cupRate(e)*10|0)/10)});
   $('cupFixture').innerHTML=lgMatchHTML(side(me),side(opp));
+  cupObjRender('cupObj');
   const os=$('cupFixture').querySelector('.lgMs.op');os.title='Show in the Opponent panel';os.onclick=()=>{renderCupScout(opp.id);Au.ui();};
   primeMatchExplosions(me.model,opp.model); // warm both shatters now, while in the lobby
   primeMatchTape(me.model,opp.model);       // and both tape portraits, so the splash paints whole
 }
+function cupObjRender(id){const el=$(id);if(el)el.innerHTML=typeof obListHTML==='function'?obListHTML($('cupControl').value==='watch',true):'';}
 // cup scout: entrants aren't LG.teams (no table, W/L, GF/GA, form); the record line is the seed + cup rating (`cupRate`)
 function renderCupScout(id){
   if(!id)return;
@@ -1341,7 +1354,7 @@ function bindLeague(){
   $('lgNext').onclick=()=>lgRestart(true);
    $('lgPlay').onclick=lgPlayMatch;
    bindRuleCtls(LG_RULE_IDS);bindRuleCtls(CUP_RULE_IDS);
-   $('lgControl').onchange=e=>{if(LG){LG.control=e.target.value;saveLG();}Au.ui();};   // persist rod-control choice across reloads
+   $('lgControl').onchange=e=>{if(LG){LG.control=e.target.value;saveLG();lgObjRender();}Au.ui();};   // persist rod-control choice across reloads
    $('lgCup').onclick=openCup;
    $('btnWinContinue').onclick=lgWinContinue;
    $('lgSEContinue').onclick=lgReturn;
@@ -1350,7 +1363,7 @@ function bindLeague(){
    $('cupDone').onclick=cupReturn;   
    $('cupBack').onclick=cupReturn;
    // Own key, not LG.control: the cup is a different table with different stakes.
-   $('cupControl').onchange=e=>{if(LG){LG.cupControl=e.target.value;saveLG();}Au.ui();};
+   $('cupControl').onchange=e=>{if(LG){LG.cupControl=e.target.value;saveLG();cupObjRender('cupObj');}Au.ui();};
    $('lgSlotsBack').onclick=()=>{showScreen('home');Au.ui('back');};
 }
 bindLeague();

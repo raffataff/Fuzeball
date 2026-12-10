@@ -23,6 +23,7 @@ const stubs=[
  "var KICKS=[],RELEASED=0,RELK,STRIKE=true,SWEEP=false,PICK=null,PASSED=0;",
  "function pinRelease(r,ext,k){r.pinB=null;RELEASED++;RELK=k;}",
  "function kickRod(r,style,aim){const sw=SWINGS[style||'pass'];r.kickT=0;r.act=null;KICKS.push({style:style,aim:aim||null,curve:sw,ex:sw&&sw.exert,relK:RELK});}",
+ "var SHOTPLAN=null; function kickBack(){return false;} function kickShotPlan(){return SHOTPLAN;} function plannedKick(r,style,aim){kickRod(r,style,aim);r.catSw=true;}",
  "var SEEN=null; function strikeOn(r){SEEN=r?r.target-r.offset:null;return STRIKE;} function sweepClips(){return SWEEP;} function passPick(){PASSED++;return PICK;} function pinPassPlan(){PASSED++;return STRIKE?PICK:null;}",
  "function shotEval(team,bx,bz){return {lanes:[],best:{tz:0,clr:1},goalX:team===0?F.L/2:-F.L/2,ox:bx,oz:bz};}",
  "var BGS={retEnter:0}; function retrievePhase(r,ph){r.retPh=ph;} function isUserRod(){return false;}",
@@ -39,7 +40,7 @@ function boot(mut){
  ctx.globalThis=ctx;
  vm.runInNewContext([rd('js/core.js'),rd('js/config.js'),stubs,g.manLive,g.lane,g.fwd,g.ret,g.clr,g.lz,g.catch,
   ';globalThis.X={S:S,AIC:AIC,SHOT:SHOT,SWINGS:SWINGS,SIM:SIM,F:F,BALL_R:BALL_R,ARM:ARM,ROD_H:ROD_H,DIFFS:DIFFS,rods:rods,KICKS:KICKS,CAS:CAS,CAW:CAW,pinOutlet:pinOutlet,laneObs:laneObs,pushSlope:pushSlope,pushOutlet:pushOutlet,puWant:puWant,puStep:puStep,pushBurst:pushBurst,pinTarget:pinTarget,pinPlayStart:pinPlayStart,pinPlay:pinPlay,pinFire:pinFire,'+
-  'catchEnd:catchEnd,catchPick:catchPick,catchLocked:catchLocked,catchStep:catchStep,tapStart:tapStart,tapStep:tapStep,setTapEval:function(f){tapEval=f;},setRng:function(v){RNGV=v;},setDiff:function(v){DIFFS_T=v;},takeFwd:takeFwd,sidePick:sidePick,meetPick:meetPick,sideStep:sideStep,sideAngle:sideAngle,footAngle:footAngle,footBoxD:footBoxD,thruStep:thruStep,catchUp:catchUp,tapEval:tapEval,released:function(){return RELEASED;},setStrike:function(v){STRIKE=v;},setSweep:function(v){SWEEP=v;},setPick:function(v){PICK=v;},passed:function(){return PASSED;},seen:function(){return SEEN;}};'].join(NL),ctx);
+  'catchEnd:catchEnd,catchPick:catchPick,catchLocked:catchLocked,catchStep:catchStep,tapStart:tapStart,tapStep:tapStep,setTapEval:function(f){tapEval=f;},setRng:function(v){RNGV=v;},setShotPlan:function(v){SHOTPLAN=v;},FOOT_BOX:FOOT_BOX,setDiff:function(v){DIFFS_T=v;},takeFwd:takeFwd,sidePick:sidePick,meetPick:meetPick,sideStep:sideStep,sideAngle:sideAngle,footAngle:footAngle,footBoxD:footBoxD,thruStep:thruStep,catchUp:catchUp,tapEval:tapEval,released:function(){return RELEASED;},setStrike:function(v){STRIKE=v;},setSweep:function(v){SWEEP=v;},setPick:function(v){PICK=v;},passed:function(){return PASSED;},seen:function(){return SEEN;}};'].join(NL),ctx);
  return ctx.X;
 }
 
@@ -63,7 +64,7 @@ const D={cd:1};
 
 function suite(X){
  const R=[],ok=(name,c,info)=>R.push({name,ok:!!c,info});
- const CA=X.AIC.catch,HM=Math.min(1,(CA.byDiff.pro?.holdT??CA.holdT)-0.1);CA.recv.ready.on=false;CA.recv.settleT=0;CA.recv.tap.first=true;CA.turnT=0;CA.hit.on=false;CA.hit.loose.on=false;   // the tests below that are not about the receiver's readiness, the forward hold or the tap order see none of them
+ const CA=X.AIC.catch,HM=Math.min(1,(CA.byDiff.pro?.holdT??CA.holdT)-0.1);CA.late.stuckT=null;CA.recv.ready.on=false;CA.recv.settleT=0;CA.recv.tap.first=true;CA.turnT=0;CA.hit.on=false;CA.hit.loose.on=false;   // the tests below that are not about the receiver's readiness, the forward hold or the tap order see none of them
  // ---- the way forward ------------------------------------------------------------------------------------------
  {const r=world(X);const obs=null;
   const o=(z)=>{const ob=[{x:37.5,z:-1.1},{x:37.5,z:22.9},{x:52.5,z:3.5}];return X.pinOutlet(r,22,z,ob,X.F.L/2);};
@@ -402,6 +403,34 @@ function suite(X){
    const bk=mk({});bk.catFwd=false;X.sideStep(bk,view(X,-3.0,-8,0,10));
    ok("a side catch as usual raises the men back and over, as before",bk.raise===true&&bk.pinPose===false&&bk.pinOn===false);
    }
+  // side.play: a tapped ball rolling to a forward leg, clear of every foot, may be shot as it comes (the leg down first) or worked as a tic-tac
+  {const PL=CA.side.play,SO=X.SWINGS.shoot.open,cz=X.FOOT_BOX.z+X.BALL_R+X.AIC.clearMargin,z0=-(cz+PL.lowT*8+1),lift=CA.recv.lift.angle;
+   const mk=(base)=>{const r=world(X,{defOff:-6});if(base)r.baseZ=base;r.catPh="side";r.catMan=1;r.catSg=1;r.catFwd=true;r.tapPend=true;r.spK=false;r.spRl=null;r.spEv=0;return r;};
+   const shot={launch:{slide:0},ev:{best:{tz:0,clr:1e9},lanes:[]}};
+   X.setRng(0);X.SWINGS.shoot.open=-1e9;X.setShotPlan(null);
+   const lo=mk(),f0=X.CAS.tapFail;X.sideStep(lo,view(X,3.5,z0,0,8),D);
+   ok("play: an open shot where it meets the receiver: the leg comes down to play.angle while it rolls, nothing swung yet",lo.spK===true&&lo.pinOn===false&&lo.pinPose===true&&Math.abs(lo.pinA-PL.angle)<1e-9&&lo.act==='catch'&&X.KICKS.length===0,JSON.stringify({spK:lo.spK,pinA:lo.pinA}));
+   X.setShotPlan(shot);X.sideStep(lo,view(X,3.5,z0+1,0,8),D);
+   ok("...and once the boot meets it face on, the shot is swung and the catch ends, not counted as a failed tap",X.KICKS.length===1&&X.KICKS[0].style==='shoot'&&lo.act===null&&lo.catSw===true&&X.CAS.tapFail===f0,JSON.stringify(X.KICKS));
+   X.setShotPlan(Object.assign({},shot,{ev:{best:{tz:0,clr:-1e9},lanes:[]}}));X.KICKS.length=0;
+   const sh=mk();X.sideStep(sh,view(X,3.5,z0,0,8),D);
+   ok("...a shut lane at the swing: nothing is swung",X.KICKS.length===0&&sh.spK===true);
+   X.SWINGS.shoot.open=1e9;sh.spEv=0;X.sideStep(sh,view(X,3.5,z0,0,8),D);
+   ok("...shut while there is still time to go back up: the leg goes back to the pin",sh.spK===false);
+   CA.tictac.roll.on=false;const up=mk();X.sideStep(up,view(X,3.5,z0,0,8),D);CA.tictac.roll.on=true;
+   ok("play: no shot open and nothing to work: the leg stays up and forward for the pin, as before",up.spK===false&&up.catPh==='side'&&Math.abs(up.pinA-lift)<1e-9);
+   const tt=mk([-18.5,0,18.5]);X.sideStep(tt,view(X,3.5,z0,0,8),D);
+   ok("play: between two men with room, the roll is worked as a tic-tac (the foot squares onto it) and the tap is no longer pending",tt.catPh==='tictac'&&tt.ttOn===true&&tt.tapPend===false,'ph='+tt.catPh);
+   X.SWINGS.shoot.open=-1e9;X.setShotPlan(null);
+   const nr=mk();X.sideStep(nr,view(X,3.5,-(cz+0.5),0,8),D);
+   ok("play: too near the receiver for the leg to come down first: pinned as before",nr.spK===false&&Math.abs(nr.pinA-lift)<1e-9);
+   const ft=mk();X.sideStep(ft,view(X,3.5,-12+cz-0.5,0,8),D);
+   ok("play: a foot still over it: the men stay up",ft.spK===false);
+   const nt=mk();nt.tapPend=false;X.sideStep(nt,view(X,3.5,z0,0,8),D);
+   ok("play: only a tapped roll is played",nt.spK===false);
+   X.setRng(0.99);const nd=mk();X.sideStep(nd,view(X,3.5,z0,0,8),D);
+   ok("play: not drawn: pinned as before",nd.spK===false&&nd.catPh==='side');
+   X.SWINGS.shoot.open=SO;X.setShotPlan(null);}
   {const r=world(X);r.catFwd=true;X.catchUp(r);ok("the men up for a forward leg: forward and up, nothing raised back",r.pinPose===true&&r.pinOn===false&&r.raise===false&&Math.abs(r.pinA-CA.recv.lift.angle)<1e-9);
    const q=world(X);q.catFwd=false;X.catchUp(q);ok("...and as usual: back and over",q.pinPose===false&&q.pinOn===false&&q.raise===true&&q.pinA===null);}
   // the meet: a slow ball along the row that no man will roll into
@@ -740,7 +769,7 @@ const MUT=[
  {n:'a ball knocked out of the pin keeps the catch alive',part:'catch',from:'if(r.catPh===\'hold\'){CAS.lost++;catchEnd(r,CA.cd,\'knocked\');return;}',to:''},
  {n:'the pose is not frozen once caught',part:'catch',from:'r.pinOn=true;r.pinPose=true;r.pinA=r.angle;                     // frozen where it caught',to:'r.pinOn=true;r.pinPose=true;r.pinA=SHOT.pin.angle*dir;'},
  {n:'ending leaves the pin held',part:'catch',from:' if(r.pinB)pinRelease(r);\n r.pinOn=false;',to:' r.pinOn=false;'},
- {n:'ending leaves the pin flags up',part:'catch',from:' r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;r.ftPh=null;r.puPh=null;r.unPh=null;\n r.act=null;r.catPh=null;',to:' r.puPh=null;r.unPh=null;\n r.act=null;r.catPh=null;'},
+ {n:'ending leaves the pin flags up',part:'catch',from:' r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;r.ftPh=null;r.puPh=null;r.unPh=null;r.spK=false;\n r.act=null;r.catPh=null;',to:' r.puPh=null;r.unPh=null;r.spK=false;\n r.act=null;r.catPh=null;'},
  {n:'ending sets no cooldown',part:'catch',from:'r.catCd=cd||0;',to:'r.catCd=0;'},
  {n:"the re-seat lets the ball go in place, no lift",part:'catch',from:"if(AIC.catch.recv.lift.on){fliftStart(r,'retrieve');return;}",to:""},
  {n:"…even with the lift switched off",part:'catch',from:"if(AIC.catch.recv.lift.on)",to:"if(true)"},
@@ -892,7 +921,7 @@ const MUT=[
  {n:"the burst has no time limit",part:'catch',from:"if(r.puT>=PL.burstT||room<P.room",to:"if(room<P.room"},
  {n:"the stop never ends",part:'catch',from:"if(Math.abs(r.slideV)<=AIC.catch.fireV)r.puPh=null;return false;}",to:"return false;}"},
  {n:"an open lane cuts a running pull short",part:'catch',from:"(r.puPh||!open)&&puWant",to:"!open&&puWant"},
- {n:"every forward hold pulls",part:'catch',from:"(fw&&(byTeam(PL.fwd,r.team)||[]).indexOf(r.role)<0)||",to:""},
+ {n:"every forward hold pulls",part:'catch',from:"(fw&&(fl||[]).indexOf(r.role)<0)||",to:""},
  {n:"a forward pull needs a push's slide",part:'catch',from:"mv=sn?PL.fwdMinV:P.minV",to:"mv=P.minV"},
  {n:"a forward pull aims on the push line",part:'catch',from:"c=sn?SWINGS.snake.slideDrift+SWINGS.snake.slideK*dx:SWINGS.pinShot.slideDrift+SWINGS.pinShot.slideK*dx",to:"c=SWINGS.pinShot.slideDrift+SWINGS.pinShot.slideK*dx"},
  {n:"a pull outlives the snake hold",part:'catch',from:"if(r.puPh&&fwd&&!sn){r.puPh=null;",to:"if(false){"},
@@ -906,7 +935,17 @@ const MUT=[
  {n:"pushBurst outlives the ball",part:'catch',from:"(r.puPh==='burst'&&r.pinB)",to:"(r.puPh==='burst')"},
  {n:'a front catch that dies short is not worked from where it lies',part:'catch',from:"if(why==='stopped'&&hitLoose(r,best))",to:"if(false)"},
  {n:'the lockout keeps a still ball for the whole catch.cd',part:'catch',from:'(r.catCd||0)<=CA.cd-(LS?.cd??CA.cd)',to:'(r.catCd||0)<=0'},
- {n:"the catch end leaves the pull running",part:'catch',from:"r.puPh=null;r.unPh=null;\n",to:"r.unPh=null;\n"},
+ {n:"the catch end leaves the pull running",part:'catch',from:"r.puPh=null;r.unPh=null;r.spK=false;\n",to:"r.unPh=null;r.spK=false;\n"},
+ {n:"the play is never looked at",part:'catch',from:" if(sidePlay(r,best,rb,rel,ahead,cl,D))return;",to:""},
+ {n:"a play is looked at on any side catch, not only a tapped one",part:'catch',from:"!r.tapPend||!r.catFwd||(r.spEv",to:"!r.catFwd||(r.spEv"},
+ {n:"the men come down however near the receiver it is",part:'catch',from:"if((ahead-cz)/Math.max(cl,1)<PL.lowT)return false;",to:""},
+ {n:"the men come down onto a ball under a foot",part:'catch',from:"<cz)return false;   // a foot over it",to:"<-1)return false;   // a foot over it"},
+ {n:"the leg stays up for the shot",part:'catch',from:"r.pinA=PL.angle*r.kickDir;r.target=r.offset;",to:"r.pinA=AIC.catch.recv.lift.angle*r.kickDir;r.target=r.offset;"},
+ {n:"the shot swings into a shut lane",part:'catch',from:"shot.ev.best.clr>=Math.max(SWINGS.shoot.open,laneMin(r))&&strikeOn",to:"strikeOn"},
+ {n:"a played tap is counted as a failed one",part:'catch',from:"r.tapPend=false;catchEnd(r,AIC.catch.cd,'side:shot');",to:"catchEnd(r,AIC.catch.cd,'side:shot');"},
+ {n:"a lane that shuts in time never sends the leg back up",part:'catch',from:"{r.spK=false;CAS.spBack++;}",to:"{CAS.spBack++;}"},
+ {n:"the tic-tac is never handed the roll",part:'catch',from:"if(r.spRl[1]&&ttRoll(r,best))",to:"if(false)"},
+ {n:"the shot is taken whatever the draw",part:'catch',from:"if(r.spRl[0]&&rel>R.inFrontMin",to:"if(rel>R.inFrontMin"},
 ];
 let missed=0;
 for(const m of MUT){

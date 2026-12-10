@@ -55,10 +55,8 @@ function bindHintRods(sw,mouse){
  const sw2=sw?pair('rodPrev','rodNext'):'',sl=(pair('slideUp','slideDown')+(mouse?' [MOUSE]':'')).trim();
  return {sw:sw2?sw2+' switch rod':'',slide:sl?sl+' slide':'',
   act:bindJoin([bindHint('kick','pass',2),bindCap('power')&&bindCap('kick')?bindCap('power')+' + '+bindCap('kick')+' shot':'',bindHint('raise','raise',2)]),
-  // needRaise: power is half the wind-up, so the hint names both keys; the pin is finesse + raise, the forward pin finesse + kick (shots.js shotPinInput)
-  mod:sh?bindJoin([CONFIG.shots.charge.needRaise
-    ?(bindCap('power')&&bindCap('raise')?bindCap('power')+' + '+bindCap('raise')+' wind up':'')
-    :bindHint('power','power'),bindHint('finesse','touch'),pin?bindCap('finesse')+' + '+bindCap('raise')+' pin':'',
+  // the pin is finesse + raise, the forward pin finesse + kick (shots.js shotPinInput)
+  mod:sh?bindJoin([bindHint('finesse','touch'),pin?bindCap('finesse')+' + '+bindCap('raise')+' pin':'',
     fwd?bindCap('finesse')+' + '+bindCap('kick')+' forward pin':'']):''};
 }
 

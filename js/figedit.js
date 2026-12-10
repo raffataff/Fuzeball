@@ -453,7 +453,7 @@ function plKey(e){
 // ===== PARAMS: every number behind the poses, live; COPY gives config.js lines =====
 // a path ending '!' shows only its own numbers, not the blocks inside it
 const PL_GROUPS=[
- ['FOOT BOX + LEG',['physics.footBox','physics.footBoxOff','physics.footTaper','physics.head','physics.footBoxReach','physics.footT','physics.arm','physics.prad']],
+ ['FOOT BOX + LEG',['physics.footBox','physics.footBoxOff','physics.footTaper','physics.footRound','physics.head','physics.footBoxReach','physics.footT','physics.arm','physics.prad']],
  ['SWINGS',['swings']],
  ['BACK PIN',['shots.pin!','shots.pin.press']],
  ['FORWARD PIN + ASSIST',['shots.pin.fwd','shots.pin.assist']],
@@ -645,7 +645,7 @@ function feBuild(){
   '<div class="fRow"><input type="range" data-tp="scrub" min="0" max="1" step="0.0005" value="0"></div>'+
   '<div class="fRow"><button data-tp="set" title="make the angle shown the start of the next move">START HERE</button><button data-tp="x">CLEAR MOVE</button></div>'+
   '<div class="plRead"></div>'+
-  '<h4>FOOT BOX</h4><div class="plFoot">'+plGroup(['physics.footBox','physics.footBoxOff','physics.footTaper'])+'</div>'+
+  '<h4>FOOT BOX</h4><div class="plFoot">'+plGroup(['physics.footBox','physics.footBoxOff','physics.footTaper','physics.footRound'])+'</div>'+
   '<div class="fNote">Every number behind the poses is on PARAMS. Ghosts and windows follow live edits; the ball turns green where the pin would hold it, red where the foot or leg meets it.</div>'+
   '<div class="fRow" style="margin-top:6px"><button data-pa="copy">COPY CHANGED</button><button data-pa="reset">RESET ALL</button><button data-a="exit">EXIT</button></div>'+
  '</div>'+

@@ -13,9 +13,14 @@ Col.prototype.lerp=function(o,t){this.r+=(o.r-this.r)*t;this.g+=(o.g-this.g)*t;t
 Col.prototype.copy=function(o){this.r=o.r;this.g=o.g;this.b=o.b;return this;};
 Col.prototype.clone=function(){return new Col().copy(this);};
 Col.prototype.multiplyScalar=function(k){this.r*=k;this.g*=k;this.b*=k;return this;};
+Col.prototype.setRGB=function(r,g,b){this.r=r;this.g=g;this.b=b;return this;};
+var M4=function(){this.e=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];};M4.prototype.makeScale=function(x,y,z){this.e=[x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1];return this;};M4.prototype.setPosition=function(x,y,z){this.e[12]=x;this.e[13]=y;this.e[14]=z;return this;};
+var IMesh=function(g,m,n){this.geometry=g;this.material=m;this.count=n;this.visible=true;this.userData={};this.mat=[];this.col=[];this.instanceMatrix={needsUpdate:false};this.instanceColor=null;};
+IMesh.prototype.setMatrixAt=function(i,m){this.mat[i]=m.e.slice();};IMesh.prototype.setColorAt=function(i,c){this.col[i]=[c.r,c.g,c.b];if(!this.instanceColor)this.instanceColor={needsUpdate:false};};
 var BGeo=function(){this.attributes={};this.drawRange=null;};BGeo.prototype.setAttribute=function(k,a){this.attributes[k]=a;};BGeo.prototype.setDrawRange=function(a,b){this.drawRange=[a,b];};
 var BAttr=function(a,n){this.array=a;this.itemSize=n;this.needsUpdate=false;};
-var THREE={Color:Col,BufferGeometry:BGeo,BufferAttribute:BAttr,AdditiveBlending:2,Points:function(g,m){this.geometry=g;this.material=m;this.visible=true;this.renderOrder=0;},PointsMaterial:function(o){Object.assign(this,o);}};
+var THREE={Color:Col,BufferGeometry:BGeo,BufferAttribute:BAttr,AdditiveBlending:2,Points:function(g,m){this.geometry=g;this.material=m;this.visible=true;this.renderOrder=0;},PointsMaterial:function(o){Object.assign(this,o);},
+ Matrix4:M4,InstancedMesh:IMesh,MeshBasicMaterial:function(o){Object.assign(this,o);},PlaneGeometry:function(){this.rotateX=function(){};}};
 function kitLin(h){return new Col().set(h);}
 function mkMat(h){return {color:new Col().set(h),emissive:new Col().set(h),emissiveIntensity:0.55};}
 var teamGlow=[mkMat(0xcc2222),mkMat(0x2244cc)],rodCustomMats=[];
@@ -34,7 +39,7 @@ function vfxPunch(dx,dz,k){PU.push({dx:dx,dz:dz,k:k});}
 function vfxLight(l,pooled,x,y,z,col,dist,peak,hold,decay,delay){LI.push({x:x,y:y,z:z,col:col,peak:peak,pooled:pooled});}
 function burst(p,c1,c2,n,sp){BU.push({n:n,x:p.x});}
 `;
-const EXPORT=`;globalThis.X={CONFIG:CONFIG,BO:BO,BOS:BOS,BOG:BOG,S:S,cfg:cfg,THREE:THREE,SCENE:SCENE,teamGlow:teamGlow,PLAYER_H:PLAYER_H,ROD_H:ROD_H,F:F,
+const EXPORT=`;globalThis.X={CONFIG:CONFIG,BO:BO,BOS:BOS,BOG:BOG,S:S,cfg:cfg,THREE:THREE,SCENE:SCENE,teamGlow:teamGlow,PLAYER_H:PLAYER_H,ROD_H:ROD_H,F:F,ARM:ARM,FOOT_T:FOOT_T,FOOT_BOX_OFF:FOOT_BOX_OFF,
  set rodCustomMats(v){rodCustomMats=v;},get rodCustomMats(){return rodCustomMats;},mkMat:mkMat,
  get rods(){return rods;},set rods(v){rods=v;},
  get FXON(){return FXON;},set FXON(v){FXON=v;},
@@ -241,9 +246,9 @@ function stateSuite(X){
  const BO=X.BO,G=BO.glow,W=BO.wave,E=BO.end,MEN=11;
  /* 1. built hidden */
  sreset(X);X.boostUpdate(0.016);
- ok(X.BOG.built&&X.SCENE.length===2&&X.BOG.pts.every(p=>p.visible===false&&p.frustumCulled===false),'one hidden Points a team, in the scene before any boost');
+ ok(X.BOG.built&&X.SCENE.length===4&&X.BOG.pool.every(q=>q&&q.visible===false&&q.userData.warmShow)&&X.BOG.pts.every(p=>p.visible===false&&p.frustumCulled===false),'one hidden Points a team, in the scene before any boost');
  ok(X.BOG.pts[0].material.blending===2&&X.BOG.pts[0].material.depthWrite===false&&X.BOG.pts[0].material.vertexColors===true,'additive, no depth write, a colour a boot');
- X.boostUpdate(0.016);ok(X.SCENE.length===2,'built once');
+ X.boostUpdate(0.016);ok(X.SCENE.length===4,'built once');
 
  /* 2. pickup */
  sreset(X);X.boostUpdate(0.016);
@@ -291,9 +296,16 @@ function stateSuite(X){
  {const dx=pos[j*3]-o[0],dy=pos[j*3+1]-o[1],dz=pos[j*3+2]-o[2],cx=0-o[0],cy=60-o[1],cz=40-o[2],cl=Math.hypot(cx,cy,cz);
   ok(near(Math.hypot(dx,dy,dz),G.lift,1e-6)&&near(dx*cx+dy*cy+dz*cz,G.lift*cl,1e-4),'the glow sits '+G.lift+' toward the camera, so the boot does not hide it');
   ok(near(o[2],r.baseZ[1]+4,1e-9),'and the boot is at its man, slid');}
- const lx=G.fwd*r.kickDir,ly=X.PLAYER_H+G.up,a=0.5;
- ok(near(o[0],r.x+lx*Math.cos(a)-ly*Math.sin(a),1e-9)&&near(o[1],X.ROD_H+lx*Math.sin(a)+ly*Math.cos(a),1e-9),'on the foot: ahead of and above the foot base, rotated about the rod');
- r.pivot.rotation.z=0;r.pivot.position.z=0;
+ const d=X.ARM*X.FOOT_T+X.FOOT_BOX_OFF.x+G.at.down,e=(X.FOOT_BOX_OFF.y+G.at.fwd)*r.kickDir,a=0.5;
+ ok(near(o[0],r.x+d*Math.sin(a)+e*Math.cos(a),1e-9)&&near(o[1],X.ROD_H-d*Math.cos(a)+e*Math.sin(a),1e-9),'on the foot box: its centre moved toward the sole and toe, rotated about the rod');
+ ok(o[3]>0.3,'a swung boot reads as lifted');
+ {const Q=X.BOG.pool[0],k=Q.mat.findIndex(m=>m&&Math.abs(m[14]-o[2])<1e-9&&Math.abs(m[12]-o[0])<1e-9);
+  ok(Q.visible&&Q.count>0&&Q.count<=MEN,'the pool shows under the boots');
+  ok(k>=0&&Q.mat[k][13]===G.pool.y,'a pool under the swung boot, on the pitch');}
+ r.pivot.rotation.z=Math.PI/2;X.boostUpdate(0.016);
+ ok(X.BOG.pool[0].count===MEN-r.baseZ.length,'a boot lifted past pool.fade loses its pool');
+ r.pivot.rotation.z=0;r.pivot.position.z=0;X.boostUpdate(0.016);
+ ok(X.BOG.pool[0].count===MEN,'and gets it back down');
 
  /* 5. the handles */
  ok(X.teamGlow[0].emissive.g>base.g&&X.teamGlow[0].emissiveIntensity>bi,'the knobs go toward gold and brighter');
@@ -307,7 +319,7 @@ function stateSuite(X){
  ok(X.rodCustomMats[0].mat.emissive.r>cg.r&&X.rodCustomMats[1].mat.emissive.r===cn.r,'a rod GLB\'s own glow clone goes gold, its body does not');
  X.log.bl.length=0;X.log.sp.length=0;X.log.au.length=0;
  X.S.time=X.S.eff[0].boost+0.01;X.boostUpdate(0.016);
- ok(X.BOG.pts[0].visible===false&&X.BOG.tm[0].live===false,'the glow goes');
+ ok(X.BOG.pts[0].visible===false&&X.BOG.pool[0].visible===false&&X.BOG.tm[0].live===false,'the glow goes');
  const bp=X.log.bl.filter(b=>b.kind===2);
  ok(bp.length===MEN&&bp.every(b=>b.delay===0&&b.life<0.2),'a pop at each of the 11 boots ('+bp.length+')');
  ok(X.log.sp.length===MEN*E.sparks,'with its sparks');
@@ -347,7 +359,7 @@ function stateSuite(X){
  sreset(X);X.boostUpdate(0.016);X.S.eff[0].boost=X.S.time+10;for(let i=0;i<30;i++)X.boostUpdate(0.016);
  X.log.bl.length=0;X.log.au.length=0;X.log.sp.length=0;
  X.S.phase='replay';X.boostUpdate(0.016);
- ok(X.BOG.pts[0].visible===false&&X.log.bl.length===0,'a replay hides the glow and does not pop it');
+ ok(X.BOG.pts[0].visible===false&&X.BOG.pool[0].visible===false&&X.log.bl.length===0,'a replay hides the glow and does not pop it');
  X.S.phase='play';X.boostUpdate(0.016);
  ok(X.BOG.pts[0].visible===true&&X.log.au.length===0&&X.log.bl.length===0,'it comes back with no second wave');
 
@@ -538,7 +550,9 @@ const MUT=[
  ['boostKnobsRestore(T);\n  T.live=false;T.age=0;T.men=[];','T.live=false;T.age=0;T.men=[];','a clear leaves the knobs gold'],
  ["Au.play('boost_on');",'','no pickup sound'],
  ["Au.play('boost_off');",'','no end sound'],
- ['o[0]=r.x+lx*ca-ly*sa;','o[0]=r.x+lx*ca+ly*sa;','the boot is not where the foot is'],
+ ['o[0]=r.x+sa*d+ca*e;','o[0]=r.x-sa*d+ca*e;','the boot is not where the foot is'],
+ ['const kq=k*clamp(1-_boP[3]/PL.fade,0,1);','const kq=k;','the pool stays under a lifted boot'],
+ ['Q.visible=nq>0&&!hide;','Q.visible=nq>0;','a replay shows the pool'],
  ['k*=1+G.breath*Math.sin(T.age*G.hz*6.2832+m.ph);','','the glow does not breathe'],
  ['let m=first?null:T.men.find(q=>q.r===r&&q.mi===mi);','let m=null;','a second pickup counts the boots twice'],
  ['   if(fx){\n    boostBoot(r,mi,_boP);','   if(true){\n    boostBoot(r,mi,_boP);','particles off still pops the wave'],

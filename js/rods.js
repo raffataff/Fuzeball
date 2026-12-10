@@ -56,21 +56,19 @@ function holdCfg(r){
  return F;
 }
 // name: a swing in CONFIG.swings (default 'pass'); a new kick is a new block there, fired by its name
-// aimAt (optional): a {x,z} the strike bends toward instead of the goal (a pass), for this swing only; k (optional): the wind-up a shot carries
-function kickRod(r, name, aimAt, k){
+// aimAt (optional): a {x,z} the strike bends toward instead of the goal (a pass), for this swing only
+function kickRod(r, name, aimAt){
  if(r.kickT>=0)return;
  name=name||'pass';
  const SW=styleCfg(name);
  if(!SW||SW.strikeA==null){console.warn('kickRod: no swing "'+name+'" in CONFIG.swings');return;}
- if(SW.pow!=null)shotArm(r,SW,k??-1);              // the trims ride in the swing's own block, player and AI alike
+ if(SW.pow!=null)shotArm(r,SW);              // the trims ride in the swing's own block, player and AI alike
  r.raise=false;r.raiseKeep=false;r.kickHold=false;r.kickT=0;r.act=null;r.kickStyle=name;   // a fresh swing is never born held: js/input.js sets kickHold right after, for a human press only
- r.chg=-1;r.chgSrc=null;r.chgA=null;r.trem=0;      // a swing IS the release: no wind-up survives it
  r.kickHit=false;                                  // debug tracer: set true by collideRod on real contact this swing
  r.evadeHold=0;r.evadeSpent=false;r.evadeDir=0;    // fresh post-kick held-evade budget + escape direction for this swing
  r.laneDir=0;                                      // …and any lane-clear escape direction (r.act was just nulled)
  r.passTo=aimAt||null;                             // pass target for this swing only
  if(typeof recvArm==='function'){if(aimAt)recvArm(r,aimAt);else recvRelease(r);}   // the rod a pass is aimed at gets ready; any other kick lets the mates ahead go back up (ai.js)
- r.swOver=0;r.swF=0;r.swMx=0;                     // overspeed this swing may carry past maxV (shots.js shotFire / physics.js capSpeed, for a charge)
  if(r.pinB)pinRelease(r);                          // a swing lets a pinned ball go, and this swing is what strikes it (physics.js)
  r.kickA0=r.angle/(r.kickDir||1);                  // rod-local angle the swing STARTS from (see updateRods)
  r.msSw=false;                                     // match-stats shot latch: one attempt per swing (matchstats.js msContact)
@@ -82,11 +80,13 @@ function resetRodRotation(){
   r.angle=0;r.prevAngle=0;r.rvW=0;   // the other team's delayed look starts afresh (ai.js rodView)
    r.kickT=-1;r.kickStyle=null;r.raise=false;r.raiseKeep=false;r.heldFwd=false;r.evadeHold=0;r.evadeSpent=false;r.evadeDir=0;r.kickA0=0;r.tcSpin=0;
    r.padAngleOn=false;r.padAngleTarget=0;r.padCarry=false;r.kickHold=false;r.exStk=false;   // a stick angle, held kick or stick-swing latch left on a rod outranks the rest-drop; they die with the rally
-  shotReset(r);                                    // charge/arming/tremble die with the rally (js/shots.js)
+  shotReset(r);                                    // arming, hold and pin die with the rally (js/shots.js)
   r.act=null;r.actT=0;r.laneDir=0;r.laneCd=0;r.pkB=null;r.pkT=-1e9;
   if(r.hold)r.hold.on=false;
   r.passTo=null;r.passEv=null;r.passEvT=0;
   r.catPh=null;r.catMan=-1;r.catCd=0;r.catSw=false;r.catSv=0;r.catSl=0;r.catHold=0;r.rnPh=null;r.rnCd=0;r.rvUntil=0;r.rvReady=false;r.rvLaneT=0;r.rvCd=0;r.gkWaitT=0;r.gkClearT=0;r.retFl=false;r.retKnow=0;r.tapF=false;r.catFwd=false;r.ftCd=0;r.ftPh=null;r.ahPh=null;r.unPh=null;r.unT=-9;r.unCd=0;r.hPh=null;r.tapHit=false;r.htT=0;r.pinFwd=false;r.ttOn=false;r.ttPh=null;r.ttCd=0;r.ttRoll=null;r.ttPk=null;r.tgV=0;r.tgP=null;r.hd=null;r.ha=null;r.hdGV=0;r.hdW=null;r.puPh=null;r.puB=false;r.kwT0=0;r.kwS=-9;r.tgF=0;r.rnShot=false;r.tapCd=0;r.ttRlT=0;r.ttRlOk=false;
+  r.dgPh=null;r.dgPk=null;r.dgRoll=null;r.dgCd=0;r.dgLT=0;   // the drag (ai.js dragStep) and its loose draw
+  r.wpPh=null;r.wpUntil=0;r.wpT0=0;   // the wall pop (ai.js wallPopStep)
   if(r.behindFlag!=null)r.behindFlag=false;
   r.pivot.rotation.z=0;
  }
@@ -128,8 +128,8 @@ function aiSlide(r,ms,cvS,dt){
  const tgM=Math.abs(tgD)>ms?0:tgD;   // a jump faster than the rod slides is a new target, not motion
  r.tgF=cmd?0:lerp(r.tgF||0,tgM,Math.min(1,dt*SL.ffLerp));
  const forwardCarry=r.pinB&&r.catPh==='hold'&&r.pcFwdDir&&r.pcTz!=null;
- const hitSetup=r.catPh==='hit'&&(r.hPh==='clear'||r.hPh==='aim');
- const oldB=(r.clOn&&AIC.calm.brake)||(r.act==='catch'&&(forwardCarry||hitSetup));
+ const hitSetup=(r.catPh==='hit'&&(r.hPh==='clear'||r.hPh==='aim'))||(r.catPh==='drag'&&(r.dgPh==='clear'||r.dgPh==='aim'));   // the man stepping off a ball and squaring on it stops on his spot
+ const oldB=(r.clOn&&AIC.calm.brake)||(r.act==='catch'&&(forwardCarry||hitSetup||r.catPh==='rail'));   // the wall pin's carry stops on its spot (unbraked it rocks and lets go rolling)
  const braking=brk?!(r.catSw&&r.kickT>=0)&&(!cmd||oldB):oldB;   // a planned strike slide is driven as given
  const tv=brk&&!cmd&&r.tgF*tgM>0?clamp(Math.sign(tgM)*Math.min(Math.abs(r.tgF),Math.abs(tgM)),-ms,ms):0;   // never faster than the target moves now: a spot gliding in (the reaction smoothing) slows while the read of it lags
  const want=clamp(braking?tv+Math.sign(d)*Math.min(Math.abs(d)/dt,Math.sqrt(2*aR*Math.abs(d))):d/dt,-ms,ms);
@@ -160,12 +160,10 @@ function updateRods(dt){
      r.heldFwd=holdF;
      if(holdF){a=KS.strikeA;r.kickT=KS.hold;if(S.asl&&uf&&!r.kickHold&&seatOf(r))aslHit(r,'heldOut');}   // a player's swing kept out over a ball they did not hold
      else if((a=swingA(KS,T,kA0))==null){a=0;r.kickT=-1;r.kickStyle=null;r.passTo=null;
-      shotDisarm(r);                                   // an uncontacted swing spends its charge anyway — see shots.js
+      shotDisarm(r);                                   // an uncontacted swing spends its trims anyway
       if(dbgLogRod===r&&!r.kickHit)dbgRod(r,'WHIFF','no contact — swing completed');}
      r.angle=a*r.kickDir;
   }else if(r.act==='safeRaise'){const sl=srLerp(r);r.heldFwd=false;r.angle=rodEase(r,backLimit(r,(r.srA!=null)?r.srA:AIC.safeRaise.angle*r.kickDir,sl),sl,dt,hu=legH);}   // r.srA: ai.js picks the lift depth per ball; backLimit holds it short of a ball it would hit
-  // CHARGE WIND-UP (js/shots.js, classic pad): below the right-stick branch and above r.raise; r.chgA is the sweepClips-capped target
-  else if(shotPullAngle(r)!=null){r.heldFwd=false;r.angle=lerp(r.angle,r.chgA,Math.min(1,SWINGS.shoot.charge.pullLerp*dt));}
   // finesse + the right stick (shots.js shotStickPin): the leg settles on the ball's top, a pinned ball is held against a wobbling stick, a pushed one receives a ball from behind (at the receive's rate)
   else if(r.pinMag!=null){r.heldFwd=false;r.angle=lerp(r.angle,r.pinMag,Math.min(1,(r.fwdR?SHOT.pin.assist.recv.lerp:SHOT.pin.lerp)*dt));}
   else if(r.padAngleOn){                              // right-stick absolute angle: the stick position is the rod angle (1:1)
@@ -208,6 +206,7 @@ function updateRods(dt){
    if(slow&&SHOT.hold.lead!=null){const t0=r.target;r.target=clamp(t0,r.offset-ms*SHOT.hold.lead,r.offset+ms*SHOT.hold.lead);if(r.stlW===t0)r.stlW=r.target;if(S.asl&&Math.abs(r.target-t0)>1e-3)aslHit(r,'lead');}   // held or pinned, the slide is slower than the hand: the target must not run on ahead of the man (a settle's own target stays the settle's)
   }else if(!handSlide(r,ms,cvS,dt))aiSlide(r,ms,cvS,dt);   // AI hand: aimed moves (handSlide), else accel-capped
   if(!uSeat&&slideBlocked(r,prevOff,r.offset)){r.offset=prevOff;r.slideV=0;r.hd=null;}   // ai.js backGuard: never walk a boot into a ball that is behind it
+  r.offset=wallPinch(r,prevOff,r.offset,dt);            // physics.js: a ball against the side wall stops the foot
   msSlide(r,Math.abs(r.offset-prevOff));              // matchstats.js: rod work done, in table units
   r.slideV=(r.offset-prevOff)/dt;                     // keep slideV in sync across control handoff
   r.angVel=(r.angle-r.prevAngle)/dt;

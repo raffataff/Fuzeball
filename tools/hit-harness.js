@@ -180,7 +180,8 @@ function suite(X){
   const k=mk(-0.7,6,{role:'GK'});ok('...not the keeper',X.hitLoose(k.r,k.b)===false);
   LS.on=false;const l=mk(-0.7,6);ok('...and with the switch off none',X.hitLoose(l.r,l.b)===false);LS.on=true;
   HT.on=false;const m=mk(-0.7,6);ok('...nor with the hit off',X.hitLoose(m.r,m.b)===false);HT.on=true;
-  const n=mk(-0.7,6,{iq:false});n.r.aiIQ=false;ok('a rod whose iq roll is off still does (taking a loose ball is for every rod)',X.catchPick(n.r,n.b)==='hit');
+  const DL=CA.drag&&CA.drag.loose,dl0=DL&&DL.on;if(DL)DL.on=false;   // catchPick offers the loose drag first
+  const n=mk(-0.7,6,{iq:false});n.r.aiIQ=false;ok('a rod whose iq roll is off still does (taking a loose ball is for every rod)',X.catchPick(n.r,n.b)==='hit');if(DL)DL.on=dl0;
   const o=mk(-0.7,-6);X.setOut((r,bx,bz)=>bz<-8?9:-9);ok('...a ball between the other two men goes the other way when that is where the lane is',X.hitLoose(o.r,o.b)===true&&o.r.tapS===-1&&o.r.tapJ===0&&o.r.hMan===1,'s='+o.r.tapS+' j='+o.r.tapJ);
   X.setOut(null);}
  return R;

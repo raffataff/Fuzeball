@@ -24,7 +24,7 @@ function ok(c,msg){if(c)pass++;else{fail++;fails.push(msg);}}
 function boot(SHOTS,FX,HUDJS){
  const real=[
   slice(SHOTS,'function shotsOn(){','\n'),
-  slice(SHOTS,'function shotPinBall(s){','// --- what the charge is worth ---'),
+  slice(SHOTS,'function shotPinBall(s){','// --- arming ---'),
   slice(FX,'function pinMarkUpdate(rdt){','function spawnTrail('),
   slice(HUDJS,'const hC=','\n'),
   slice(HUDJS,'function hudTok(src){','const HUD_GLYPH'),

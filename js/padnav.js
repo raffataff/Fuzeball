@@ -344,7 +344,7 @@ function navTick(t){
   if(Math.abs(a[0]||0)>Math.abs(lx))lx=a[0];if(Math.abs(a[1]||0)>Math.abs(ly))ly=a[1];
   if(Math.abs(a[2]||0)>Math.abs(rx))rx=a[2];if(Math.abs(a[3]||0)>Math.abs(ry))ry=a[3];
   if(hit||Math.abs(a[0]||0)>.55||Math.abs(a[1]||0)>.55||Math.abs(a[2]||0)>.55||Math.abs(a[3]||0)>.55){
-   const f=navFamily(gp);if(f!==NAV.fam){NAV.fam=f;padLabels();}NAV.kind='pad';}
+   const f=navFamily(gp);if(f!==NAV.fam){NAV.fam=f;padLabels();}NAV.kind='pad';NAV.lastPad=i;}   // lastPad: the Kick Off lobby tells the menu's pad from a new player's
  }
  // The intro takes any button like a key or a click: it answers "Click to start" (js/intro.js).
  if($('intro')){if(ev.length&&typeof introSkipHook==='function')introSkipHook();return;}

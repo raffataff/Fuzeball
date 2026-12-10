@@ -50,7 +50,9 @@ function run(src){
  assert(!w.hits.some(h=>h.live),'it lets go of the cloth');
  assert(Math.abs(nb.v.x)<30,'the net soaks up the shot ('+nb.v.x.toFixed(1)+')');
  for(;t<N.life+1;t+=1/60)c.netBallUpdate(1/60);
- assert(c.removed.includes(ball)&&!ball.m.parent&&!c.__nb[1],'drops out and is released');
+ assert(N.keep&&c.__nb[1]===nb&&ball.m.parent&&!nb.sink,'it stays in the net through the celebration');
+ c.S.phase='play';for(let i=0;i<120;i++)c.netBallUpdate(1/60);c.S.phase='goal';
+ assert(c.removed.includes(ball)&&!ball.m.parent&&!c.__nb[1],'with play going on it drops out and is released');
  // a cut (kickoff, replay) takes it at once
  const b2={m:new THREE.Mesh(),v:new THREE.Vector3(40,0,0),key:'classic'};c.scene.add(b2.m);b2.m.position.set(61.5,2,0);
  c.netBallStart(1,b2);c.netBallUpdate(1/60);c.S.phase='count';c.netBallUpdate(1/60);
@@ -73,6 +75,7 @@ const MUT=[
  ['if(n.hit)n.hit.a=pen;','','the dent ignores the ball'],
  ["if(S.phase!=='play'&&S.phase!=='goal'&&S.phase!=='win'){netBallClear(gi);continue;}",'','a cut leaves it in the net'],
  ['n.mesh.position.y-=N.sink*rdt;','','it never drops out'],
+ ["(!N.keep||S.phase==='play'||n.sink)",'true','it sinks out mid-celebration'],
 ];
 let caught=0;
 for(const [a,b,name] of MUT){

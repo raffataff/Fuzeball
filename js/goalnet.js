@@ -6,9 +6,18 @@ function buildWedgeNet(g,sx,hw,h,depth){
  const rope=new THREE.MeshStandardMaterial({color:C.cord,roughness:.94});
  const hem=new THREE.MeshStandardMaterial({color:C.binding,roughness:.86});
  const brass=new THREE.MeshStandardMaterial({color:0xa77a40,metalness:.78,roughness:.32});
- const bins=[[],[],[]],pins=[[],[],[]];
- const V=(x,y,z)=>new THREE.Vector3(sx*x,y,z);
- const top=x=>x<=R?h-.12*x/R:h-.12-(h-.12-H)*(x-R)/(D-R);
+ const bins=[[],[],[],[]],pins=[[],[],[],[]];
+ // --- rounded top corners: roof and side strips within rc of the corner fold onto one arc, past |z|=hw pushed out along it ---
+ const K=C.corner,h0=h-(K?K.drop:0);   // h0: the front edge, on the crossbar's centreline
+ const top=x=>x<=R?h0+(h-.12-h0)*x/R:h-.12-(h-.12-H)*(x-R)/(D-R);
+ const rcAt=x=>{const u=clamp(x/K.fade,0,1);return K.r*(1-u*u*(3-2*u));};
+ const V=(x,y,z)=>{
+  const rc=K?rcAt(x):0;if(rc<1e-3)return new THREE.Vector3(sx*x,y,z);
+  const az=Math.abs(z),s=z<0?-1:1,zc=hw-rc,yt=top(x),yc=yt-rc;let th,out=0,dy=0;
+  if(az>=hw-1e-4){if(y<=yc)return new THREE.Vector3(sx*x,y,z);th=Math.PI/2-Math.min(1,(y-yc)/rc)*Math.PI/4;out=az-hw;}
+  else{if(az<=zc)return new THREE.Vector3(sx*x,y,z);th=(az-zc)/rc*Math.PI/4;dy=Math.min(0,y-yt);}
+  const rr=rc+out;return new THREE.Vector3(sx*x,yc+rr*Math.cos(th)+dy,s*(zc+rr*Math.sin(th)));
+ };
  const L=Math.hypot(D-R,h-.12-H),length=R+L;
  const surface=(z,t)=>{
   const x=t<=R?t:R+(t-R)/L*(D-R),y=top(x);
@@ -59,7 +68,7 @@ function buildWedgeNet(g,sx,hw,h,depth){
   const sidePin=p=>Math.min(1,Math.abs(p.x)/1.3,(D-Math.abs(p.x))/1.3,Math.max(0,(p.y-H)/1.2),Math.max(0,(top(Math.abs(p.x))-p.y)/1.2));
   for(const dir of [-1,1])for(let c=-D;c<h+D;c+=step){
    // Exact line/polygon clipping keeps every cut end attached to its hem.
-   const poly=[[0,H],[D,H],[R,h-.12],[0,h]],cross=[];
+   const poly=[[0,H],[D,H],[R,h-.12],[0,h0]],cross=[];
    for(let i=0;i<poly.length;i++){
     const a=poly[i],b=poly[(i+1)%poly.length],da=a[1]-dir*a[0]-c,db=b[1]-dir*b[0]-c;
     if(da*db<=0&&Math.abs(da-db)>1e-8){const t=da/(da-db);cross.push(a[0]+t*(b[0]-a[0]));}
@@ -68,10 +77,12 @@ function buildWedgeNet(g,sx,hw,h,depth){
   }
   strand(t=>surface(z,t),0,length,1,.135);
   strand(x=>V(x,H,z),0,D,1,.135);
-  strand(y=>V(0,y,z),H,h,1,.135);
+  strand(y=>V(0,y,z),H,h0,1,.135);
   // Exterior elbow brace stays outside the cloth and clear of the goal opening.
-  tube([V(.25,h-.3,z+Math.sign(z)*.27),V(2.6,h-.3,z+Math.sign(z)*.27),V(5.9,.32,z+Math.sign(z)*.27)],.19,2);
-  tube([V(5.9,.02,z+Math.sign(z)*.27),V(5.9,.18,z+Math.sign(z)*.27)],.44,2);
+  const bz=z+Math.sign(z)*.27,brace=[];
+  for(let x=.25;x<2.6;x+=.35)brace.push(V(x,h-.3,bz));
+  tube([...brace,V(2.6,h-.3,bz),V(5.9,.32,bz)],.19,3);
+  tube([V(5.9,.02,bz),V(5.9,.18,bz)],.44,3);
   for(const x of [1,3.3,5.8,8.4]){
    const p=surface(z,x<=R?x:R+(x-R)/(D-R)*L);
    tube([p.clone().add(new THREE.Vector3(0,0,-.24)),p.clone().add(new THREE.Vector3(0,0,.24))],.19,2);
@@ -83,24 +94,25 @@ function buildWedgeNet(g,sx,hw,h,depth){
  }
  const parts=bins.map((pos,i)=>{
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.computeVertexNormals();
-  const m=new THREE.Mesh(geo,[rope,hem,brass][i]);m.name=['wedge_diamond_cord','wedge_burgundy_hem','wedge_bronze_fittings'][i];
+  const m=new THREE.Mesh(geo,[rope,hem,brass,brass][i]);m.name=['wedge_diamond_cord','wedge_burgundy_hem','wedge_bronze_fittings','wedge_bronze_brace'][i];
   m.userData.base=Float32Array.from(pos);m.userData.pin=Float32Array.from(pins[i]);m.frustumCulled=false;m.visible=false;g.add(m);return m;
  });
  const deckGeo=new THREE.BoxGeometry(D+.65,.7,hw*2+1.2);deckGeo.translate(sx*(D/2),-.48,0);
  const deck=new THREE.Mesh(deckGeo,new THREE.MeshStandardMaterial({color:0x51301d,roughness:.52}));
  deck.name='wedge_goal_tray';deck.userData.base=Float32Array.from(deckGeo.attributes.position.array);deck.visible=false;deck.receiveShadow=true;g.add(deck);parts.push(deck);
- g.userData.wedge={parts,sx,hw,h,D,R,H,deckMaterial:deck.material,hits:[],active:false,dirty:false};
+ g.userData.wedge={parts,sx,hw,h,D,R,H,brace:parts[3],deck,deckMaterial:deck.material,hits:[],active:false,dirty:false};
  return parts;
 }
 
-function selectGoalNet(g,classic,skin){
+// brace=false hides the outside brace (a table whose goal walls sit where it would)
+function selectGoalNet(g,on,skin,brace=true){
  const w=g.userData.wedge;if(!w)return;
- g.userData.legacyNet.forEach(p=>p.visible=!classic);
- w.parts.forEach(p=>p.visible=classic);w.active=classic;
- if(!classic){w.hits.length=0;w.dirty=true;}
- g.userData.net=classic?w.parts:g.userData.legacyNet;
- if(classic){let wood=null;if(skin)skin.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material)&&/walnut|wood/i.test(o.material.name))wood=o.material;});
-  w.parts[3].material=wood||w.deckMaterial;
+ g.userData.legacyNet.forEach(p=>p.visible=!on);
+ w.parts.forEach(p=>p.visible=on);w.brace.visible=on&&brace;w.active=on;
+ if(!on){w.hits.length=0;w.dirty=true;}
+ g.userData.net=on?w.parts.filter(p=>p.visible):g.userData.legacyNet;
+ if(on){let wood=null;if(skin)skin.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material)&&/walnut|wood/i.test(o.material.name))wood=o.material;});
+  w.deck.material=wood||w.deckMaterial;
  }
 }
 
@@ -162,7 +174,7 @@ function wedgeNetUpdate(dt){
  }
 }
 
-// --- the ball in the net: the scored ball itself leaves play (S.balls) and plays on into the goal, then drops out through the tray ---
+// --- the ball in the net: the scored ball itself leaves play (S.balls) and plays on into the goal; it drops out through the tray only while play goes on (net.keep), else the cut takes it ---
 const NB=[null,null];
 function netBallStart(gi,b){
  if(!goalFrames[gi])return false;
@@ -225,7 +237,7 @@ function netBallUpdate(rdt){
  for(let gi=0;gi<2;gi++){const n=NB[gi];if(!n)continue;
   if(S.phase!=='play'&&S.phase!=='goal'&&S.phase!=='win'){netBallClear(gi);continue;}   // a kickoff or replay cuts away: it goes
   n.t+=rdt;
-  if(n.t>N.life){   // drops out through the tray, like a table's ball return
+  if(n.t>N.life&&(!N.keep||S.phase==='play'||n.sink)){   // drops out through the tray, like a table's ball return
    if(!n.sink){n.sink=true;n.on=false;if(n.hit){wedgeNetRelease(n.hit,0);n.hit=null;}}
    n.mesh.position.y-=N.sink*rdt;if(n.mesh.position.y<-BALL_R*1.2)netBallClear(gi);
    continue;

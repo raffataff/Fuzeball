@@ -220,6 +220,7 @@ function hudBoard(a){
  const fN=hudF(18*u),trN=1.5*u,n0=hudName(0,fN,trN,230*u),n1=hudName(1,fN,trN,230*u);
  const sw=clamp(Math.max(n0.w,n1.w)+34*u+hN*tn,150*u,300*u);
  const xi0=cx-gp-ww-sm,xo0=xi0-sw,xi1=cx+gp+ww+sm,xo1=xi1+sw;
+ if(cfg.scoreboard===false){HUD.bd={y0,hW,tn,kl,xo0,xo1,bot:y0};return;}   // hidden: the power-up tabs still hang off its edges
  X.globalAlpha=a;
  X.fillStyle='rgba(0,0,0,.3)';hudTrap(xo0-kl,y0-kl+4*u,xo1+kl,hW+kl*2,tn);X.fill();   // hard drop
  X.fillStyle='#06101a';hudTrap(xo0-kl,y0-kl,xo1+kl,hW+kl*2,tn);X.fill();

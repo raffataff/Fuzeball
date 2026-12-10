@@ -68,6 +68,7 @@ function suite(X){
  const R=[],ok=(name,c,info)=>R.push({name,ok:!!c,info});
  const CA=X.AIC.catch,T=CA.tictac,ST=T.strike,FB=X.FOOT_BOX,c0=FB.z+X.BALL_R,A=X.AIC.slideAccel*X.DIFFS.pro.acc;   // rods.js rodAcc at the suite's difficulty
  CA.recv.ready.on=false;CA.push.play.on=false;X.setOut(null);   // the pull (catch-harness) would take the wide holds these tests work
+ if(CA.drag)CA.drag.on=false;                                     // ...and the drag (drag-harness), drawn before the tic-tac
  const SQ=T.square,TH=T.thru,setup=T.setup,HT=Math.max(T.minHold,CA.settleT)+0.01;
  T.first=false;SQ.on=false;TH.on=false;ST.warm=0;T.setup=null;T.lungeRoom=0;T.soft.on=false;
  // ---- the pair ----

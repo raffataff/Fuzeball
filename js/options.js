@@ -6,13 +6,12 @@
 const OPT_DEFAULTS={padSlideAxis:'ly',padAngleAxis:'ry',padSlideSens:1,padAngleSens:1,padSlideCurve:1,
  padSlideInvert:false,padAngleInvert:false,padDeadzone:0.25,mouseSens:1,kbdSens:1,mouseLock:true,
  padControlMode:'classic',padTCBase:0.75,padTCFine:0.35,padTCFast:1.6,padTCSwerve:1,padTCSpinInvert:false,
- padChargeBtn:'rt',padPinBtns:'sq',
+ padPinBtns:'sq',
  sound:true,ambience:true,volMaster:1,volFx:1,volCrowd:1,volUi:1,volMusic:1,volAmbience:1,muteBg:false};
 
-// Standard-layout button map for the live tester (index → label).
-const OPT_BTNS=[[0,'A'],[1,'B'],[2,'X'],[3,'Y'],[4,'LB'],[5,'RB'],[6,'LT'],[7,'RT'],
- [8,'BACK'],[9,'START'],[10,'L3'],[11,'R3'],[12,'▲'],[13,'▼'],[14,'◀'],[15,'▶']];
-let optPills=[], optRAF=0, optFrom='menu', optSwingPh=0, optSwing=null, optSwingPrev=false, optLiveSx=null;
+// standard-layout button indices by the reference card's data-pad names; LS / RS / DPAD are read off the axes and the D-pad
+const OPT_BTNS={A:0,B:1,X:2,Y:3,LB:4,RB:5,LT:6,RT:7,VIEW:8,START:9};
+let optRefs=[], optRAF=0, optFrom='menu', optSwingPh=0, optSwing=null, optSwingPrev=false, optLiveSx=null, optHelpRow=null;
 // Display-tab refresh detector, measured from optionsTick's own rAF cadence (uncapped by the game's fps cap)
 let optRefLast=0, optRefAcc=[], optRefShown=0;
 
@@ -55,6 +54,7 @@ function syncDisplayUI(){                                     // push cfg → di
  $('optRodHoles').checked=cfg.rodHoles!==false;
  $('optAtmos').value=cfg.atmos;
  $('optPinHint').checked=cfg.pinHint!==false;
+ $('optScoreboard').checked=cfg.scoreboard!==false;
  $('optWalkout').value=cfg.walkout||'full';
  $('optFpsCap').value=String(cfg.fpsCap||0);
  $('optPhysQ').value=cfg.physQuality||'high';
@@ -81,6 +81,17 @@ function optSetTab(name){
  if(typeof kbCapEnd==='function')kbCapEnd();       // a tab flip (LB/RB) must not leave a key capture waiting off-screen
  if(!OPT_TABS[name])name='display';
  for(const k in OPT_TABS){$('optTab_'+k).classList.toggle('hidden',k!==name);$('optTabBtn'+OPT_TABS[k]).classList.toggle('on',k===name);}
+ optHelp($('optTab_'+name).querySelector('[data-tip]'));
+}
+// ---- help line ----
+// the row under the mouse or the pad cursor: its label (else its group's title) and its data-tip
+function optHelp(row){
+ if(!row||row===optHelpRow)return;
+ optHelpRow=row;
+ const t=row.querySelector('label,.osH');
+ $('optHelpT').textContent=t?t.textContent:'';
+ $('optHelpD').textContent=row.dataset.tip||'';
+ if(typeof KB!=='undefined'&&!KB.cap)kbMsg('');   // a rebind message stands until you move on
 }
 
 // ---- TC swing analyser ----
@@ -128,12 +139,17 @@ function tcSwingReset(){                                      // back to the 'no
  for(const id of['optSwStatSw','optSwStatSpin','optSwStatBend','optSwStatDrift'])$(id).textContent='—';
 }
 
-function buildOptBtns(){
- const box=$('optBtns');box.innerHTML='';optPills=[];
- for(const [i,lbl] of OPT_BTNS){
-  const el=document.createElement('span');el.className='optBtn';el.textContent=lbl;
-  box.appendChild(el);optPills.push({i,el,on:false});
- }
+// the reference card's rows as button sets: '+' = all held, '/' = any one
+function buildOptRefs(){
+ optRefs=[...document.querySelectorAll('#optRefs .osRef')].map(el=>({el,on:false,
+  all:el.querySelector('[data-pad]').dataset.pad.split('+').map(p=>p.split('/'))}));
+}
+function optPadHeld(gp,k){
+ const ax=gp.axes,a=i=>Math.abs(ax[i]||0)>.4;
+ if(k==='LS')return a(0)||a(1);
+ if(k==='RS')return a(2)||a(3);
+ if(k==='DPAD')return[12,13,14,15].some(i=>gpDown(gp,i));
+ return OPT_BTNS[k]!==undefined&&gpDown(gp,OPT_BTNS[k]);
 }
 function updateOptLabels(){
  for(const [id,k] of OPT_VOL){const v=clamp(+cfg[k],0,1);$(id+'V').textContent=Math.round((v===v?v:1)*100)+'%';}
@@ -150,21 +166,11 @@ function updateOptLabels(){
 // the reference's pin line follows the pinned-ball buttons (cfg.padPinBtns)
 function optPinRefSet(){
  const c=cfg.padPinBtns||'sq',e=$('optPinRef');if(!e)return;
- e.textContent=c==='off'?'pin the ball — A passes, RT + A shoots':c==='ci'?'pin the ball — B passes, X shoots':'pin the ball — X passes, B shoots';
+ e.textContent=c==='off'?'Pin · A pass':c==='ci'?'Pin · B pass, X shoot':'Pin · X pass, B shoot';
 }
-function updateTCVis(){                                    // TC sliders + tester swerve preview only make sense in Total Control mode
+function updateTCVis(){                                    // TC sliders + the swerve analyser only mean anything in Total Control
  const off=cfg.padControlMode!=='total';
  $('optTC').classList.toggle('hidden',off);$('optSwerve').classList.toggle('hidden',off);
- $('optCtlRefTC').classList.toggle('hidden',off);   // the reference card's Total Control paragraph, likewise
- // the charge-input row is classic-only: in Total Control the stick's pull-back is the wind-up, so there's nothing to choose
- const shots=(typeof shotsOn==='function')&&shotsOn(),nr=shots&&CONFIG.shots.charge.needRaise;
- // with needRaise the kick button is always the release and never the hold, so there's no choice to offer
- $('optChargeRow').classList.toggle('hidden',!off||!shots||nr);
- $('optChargeHint').classList.toggle('hidden',!shots);
- $('optChargeHint').innerHTML=off
-  ?(nr?'Hold <b>RT / R2</b> with <b>X</b> — or with the right stick pulled back — to wind up, then <b>A</b> or a forward flick of the stick shoots. <b>A</b> passes and <b>RT + A</b> shoots with no wind-up; letting go without kicking cancels the charge.'
-   :'<b>RT / R2</b> holds the wind-up and the kick button stays instant: a tap passes, with RT it shoots. Moving the charge onto the kick button makes a tap fire on RELEASE, which costs you the length of your own tap before the ball is struck.')
-  :'In <b>Total Control</b> the wind-up is the right stick: pull back and hold <b>both triggers</b> to charge, flick forward to strike.';
 }
 function updateAxisLines(){                                   // highlight the bound axis on each well
  const tc=cfg.padControlMode==='total';
@@ -172,11 +178,8 @@ function updateAxisLines(){                                   // highlight the b
  $('optRAxis').className='optAxisLine '+(cfg.padAngleAxis==='ry'?'vert':'horz');
  $('optLLbl').textContent='L · '+(cfg.padSlideAxis==='ly'?'↕':'↔')+' slide';
  $('optRLbl').textContent='R · '+(cfg.padAngleAxis==='ry'?'↕':'↔')+' angle'+(tc?' + '+(cfg.padAngleAxis==='ry'?'↔':'↕')+' swerve':'');
- // TC hint names the actual axes in play, so rebinding the angle axis re-labels the swerve line
- $('optTCHint').textContent='LT = precision steps · RT = fast steps · BOTH, with the '
-  +'stick pulled back = charge · A = pass, with RT shoot · X = raise · right stick '
-  +(cfg.padAngleAxis==='ry'?'↔':'↕')+' = swerve line (bends the ball on contact) · angle stays '
-  +(cfg.padAngleAxis==='ry'?'↕':'↔')+'. Triggers are analog — half-squeeze, half effect.';
+ $('optTCSwRow').dataset.tip='How far the right stick '+(cfg.padAngleAxis==='ry'?'↔':'↕')+' bends a shot. The rod angle stays on '
+  +(cfg.padAngleAxis==='ry'?'↕':'↔')+'.';
 }
 function syncOptionsUI(){                                     // push cfg → controls
  $('optSlideAxis').value=cfg.padSlideAxis;$('optAngleAxis').value=cfg.padAngleAxis;
@@ -186,7 +189,6 @@ function syncOptionsUI(){                                     // push cfg → co
  $('optMouseSens').value=cfg.mouseSens;$('optKbdSens').value=cfg.kbdSens;
  $('optMouseLock').checked=cfg.mouseLock!==false;
  $('optCtlMode').value=cfg.padControlMode;
- $('optChargeBtn').value=cfg.padChargeBtn||'rt';
  $('optPinBtns').value=cfg.padPinBtns||'sq';optPinRefSet();
  $('optTCBase').value=cfg.padTCBase;$('optTCFine').value=cfg.padTCFine;
  $('optTCFast').value=cfg.padTCFast;$('optTCSwerve').value=cfg.padTCSwerve;
@@ -271,7 +273,8 @@ function optionsTick(){                                       // self-driven whi
  else{st.classList.remove('on');st.textContent='No controller detected';}
  const ax=gp?gp.axes:[];
  optDot('optLDot',ax[0]||0,ax[1]||0);optDot('optRDot',ax[2]||0,ax[3]||0);
- for(const p of optPills){const d=!!(gp&&gpDown(gp,p.i));if(p.on!==d){p.on=d;p.el.classList.toggle('on',d);}}
+ for(const r of optRefs){const d=!!gp&&r.all.every(any=>any.some(k=>optPadHeld(gp,k)));if(r.on!==d){r.on=d;r.el.classList.toggle('on',d);}}
+ {const f=document.querySelector('#options .navFocus');if(f)optHelp(f.closest('[data-tip]'));}   // the pad cursor's row
  // TC swing analyser: tcSwerveFromAxes is the pipeline input.js feeds the strike and the sim uses stepBall's spin constants, so the readout is what a contact would do
  // the faint dashed curve and % track the stick; A (kick) locks the swing: bold curve, a ball looping along it, stat row (swerve/spin/bend/drift)
  const sw=$('optSwerve');
@@ -310,7 +313,10 @@ function closeOptions(){
  Au.ui();
 }
 function bindOptions(){
- buildOptBtns();
+ buildOptRefs();
+ $('options').addEventListener('mouseover',e=>optHelp(e.target.closest('[data-tip]')));
+ // a browser can't stop Ctrl+W / T / N; the Steam build (Electron) blocks them
+ if(!/Electron/.test(navigator.userAgent))$('optKeysPanel').dataset.tip+=' In a browser, Ctrl+W, T and N close or open tabs: slide on the arrows if finesse is on Ctrl.';
  $('btnOptions').onclick=()=>openOptions('menu');
  $('btnPauseOptions').onclick=()=>openOptions('pause');
  $('optDone').onclick=()=>closeOptions();
@@ -325,7 +331,7 @@ function bindOptions(){
  $('optKbdSens').oninput=e=>{cfg.kbdSens=+e.target.value;updateOptLabels();saveCfg();};
  $('optMouseLock').onchange=e=>{cfg.mouseLock=e.target.checked;saveCfg();};   // input.js re-reads it every frame, so it takes effect mid-match
  $('optCtlMode').onchange=e=>{cfg.padControlMode=e.target.value;updateTCVis();updateAxisLines();saveCfg();};
- $('optChargeBtn').onchange=e=>{cfg.padChargeBtn=e.target.value;saveCfg();};
+ 
  $('optPinBtns').onchange=e=>{cfg.padPinBtns=e.target.value;optPinRefSet();saveCfg();};
  $('optTCBase').oninput=e=>{cfg.padTCBase=+e.target.value;updateOptLabels();saveCfg();};
  $('optTCFine').oninput=e=>{cfg.padTCFine=+e.target.value;updateOptLabels();saveCfg();};
@@ -363,6 +369,7 @@ function bindOptions(){
  // off <-> on recompiles every material once (fog is a shader define); low <-> high only moves uniforms
  $('optAtmos').onchange=e=>{cfg.atmos=e.target.value;cfg.gfxPreset='custom';$('optPreset').value='custom';applyFog();saveCfg();};
  $('optPinHint').onchange=e=>{cfg.pinHint=e.target.checked;saveCfg();};   // hud.js reads it live, so it takes effect mid-match
+ $('optScoreboard').onchange=e=>{cfg.scoreboard=e.target.checked;saveCfg();};   // hud.js reads it live
  $('optWalkout').onchange=e=>{cfg.walkout=e.target.value;saveCfg();};      // the next match start reads it (js/show.js)
  $('optFpsCap').onchange=e=>{const v=e.target.value;cfg.fpsCap=v==='match'?'match':+v;cfg.gfxPreset='custom';$('optPreset').value='custom';saveCfg();};
  $('optPhysQ').onchange=e=>{cfg.physQuality=e.target.value;applyPhysQuality();saveCfg();};   // CPU sim precision — separate from the GPU preset

@@ -76,6 +76,7 @@ function msSlide(r,d){
 // territory (the ball across the pitch thirds, shared between live balls) and the rally clock; b.cur is the true sim position
 function msTick(dt){
  if(!msOn()||S.phase!=='play')return;
+ if(S.lg&&S.lg.ob)obTick();   // matchday objectives (js/lgobj.js)
  const st=S.stats,n=S.balls.length;if(!n)return;
  st.rally+=dt;
  const nb=st.terr.length,w=F.L/nb,sh=dt/n;

@@ -1,7 +1,7 @@
 'use strict';
 // fx-shots: renders an effect frame by frame in the real scene and returns PNG data URLs.
 //   node tools/page-run.js tools/fx-shots.js "fxShots({what:'goal',at:[0.05,0.2,0.5,1.2]})" > out.json   then node tools/fx-shots-save.js out.json <dir>
-// what: 'goal' | 'cannon' | 'pickup' | 'finale'; cam: a CONFIG.camera.modes index; team 0 | 1; w x h = the shot size; slow: run the goal's slow-mo clock
+// what: 'goal' | 'cannon' | 'pickup' | 'finale' (cannon + man:true = at a red MID man, who shatters); cam: a CONFIG.camera.modes index; team 0 | 1; w x h = the shot size; slow: run the goal's slow-mo clock
 (function(){
  if(typeof Au!=='undefined'){Au.init=function(){};if(Au.ctx){try{Au.ctx.suspend();}catch(e){}}}
  const errs=[],ce=console.error;
@@ -16,8 +16,14 @@
   if(o.what==='goal'){
    const b=makeBall('classic');b.m.position.set(gx,2,o.z||0);b.v.set(sg*60,0,0);syncBall(b);b.cur.copy(b.m.position);
    goalFx(o.team,b,null);removeBall(b);
+   if(o.siren!==false)S.score[o.team]++;   // a score going up spins that net's sirens (js/show.js)
    if(o.slow){S.phase='goal';S.timeScale=MATCH.goalSlowmo;}
-  }else if(o.what==='cannon'){cannonExplodeFx(new THREE.Vector3(o.x||0,BALL_R,o.z||0));}
+  }else if(o.what==='cannon'){
+   if(o.man){   // the real thing: the blast at a red MID man's feet and that man shattering
+    const r=rods.find(q=>q.team===0&&q.role==='MID'),i=r.baseZ.length>>1,p=new THREE.Vector3(r.x+r.kickDir*2.5,BALL_R,r.baseZ[i]+r.offset);
+    cannonExplodeFx(p);r.removedUntil[i]=S.time+20;spawnFracture(r,i);o.tpl=!!explosionTemplates[activeModel(0).id];
+   }else cannonExplodeFx(new THREE.Vector3(o.x||0,BALL_R,o.z||0));
+  }
   else if(o.what==='pickup'){vfxPickup(new THREE.Vector3(o.x||0,2,o.z||0),o.hex||0x44ffaa);}
   else if(o.what==='finale'){if(typeof vfxFinale==='function')vfxFinale(o.team);}
  }
@@ -43,13 +49,14 @@
     const d=Math.min(o.dt,at-t);
     if(S.timeScale<1)S.timeScale=Math.min(1,S.timeScale+d*.9);
     const f0=performance.now();fxUpdate(d);fxMs+=performance.now()-f0;
+    if(o.man)fractureUpdate(d);
     cameraUpdate(d);t+=d;nSteps++;
    }
    const r0=performance.now();
    out.push(frame(o.w,o.h));
    info.push({t:at,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,ms:+(performance.now()-r0).toFixed(1),fov:+camera.fov.toFixed(2)});
   }
-  return {shots:out,info,errs,fxMsPerStep:+(fxMs/Math.max(1,nSteps)).toFixed(3)};
+  return {shots:out,info,errs,tpl:o.tpl,fxMsPerStep:+(fxMs/Math.max(1,nSteps)).toFixed(3)};
  };
 })();
 

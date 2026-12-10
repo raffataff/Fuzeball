@@ -37,7 +37,7 @@ function boot(mut){
  const ctx={console,Math,JSON,Date,Object,Array,Set,Map,parseFloat,parseInt,isNaN,isFinite,localStorage:{getItem:()=>null,setItem:()=>{}}};
  ctx.globalThis=ctx;
  vm.runInNewContext([rd('js/core.js'),rd('js/config.js'),stubs,g.manLive,g.lane,g.fwd,g.ret,g.clr,g.lz,g.catch,
-  ';globalThis.X={S:S,AIC:AIC,SHOT:SHOT,SWINGS:SWINGS,F:F,BALL_R:BALL_R,rods:rods,KICKS:KICKS,CAS:CAS,pinOutlet:pinOutlet,laneObs:laneObs,pinPlay:pinPlay,pinPlayStart:pinPlayStart,laneMin:laneMin,laneShut:laneShut,setPick:function(v){PICK=v;}};'].join(NL),ctx);
+  ';globalThis.X={S:S,AIC:AIC,SHOT:SHOT,SWINGS:SWINGS,F:F,BALL_R:BALL_R,rods:rods,KICKS:KICKS,CAS:CAS,pinOutlet:pinOutlet,laneObs:laneObs,pinPlay:pinPlay,pinPlayStart:pinPlayStart,catchT:catchT,laneMin:laneMin,laneShut:laneShut,setPick:function(v){PICK=v;}};'].join(NL),ctx);
  return ctx.X;
 }
 
@@ -61,6 +61,7 @@ function suite(X){
  const R=[],ok=(name,c,info)=>R.push({name,ok:!!c,info});
  const CA=X.AIC.catch,LN=X.AIC.lanes,L0=JSON.stringify(LN),late=CA.holdT+0.01;
  CA.recv.ready.on=false;CA.recv.settleT=0;CA.tictac.first=false;CA.tictac.on=false;CA.hit.on=false;CA.hit.loose.on=false;CA.push.play.on=false;CA.tap.on=false;   // nothing but the carry, the pass and the shot
+ const LT0=JSON.stringify(CA.late);CA.late.stuckT=null;   // the give-up has its own scenes at the end
  ok('the shipped gate is on, for the outfield rows, at a clearance of 0 (the line just misses the nearest man)',LN.on===true&&LN.clear===0&&LN.roles.join()==='DEF,MID,ATT',L0);
  {const r=world(X,{defOff:-3,gkOff:-9});pinned(X,r,0);const best=view(X,-0.5,0);
   ok('shipped (catch.late.shot off): a lane past the gate but short of swings.pinShot.open is not shot at holdT, the hold is worked',CA.late.shot===false&&X.pinPlay(r,best,late,dt)===0);}
@@ -113,7 +114,21 @@ function suite(X){
   ok('a snake hold with its lane shut is not fired at holdT',v===0&&r.pcSn===true,'v='+v+' sn='+r.pcSn);
   r.force=true;ok('…pinPlay leaves the last-chance snake to catchStep',X.pinPlay(r,best,late,dt)===0&&r.pcSn===true);r.force=false;
   Object.assign(SN,JSON.parse(K0));}
- Object.assign(LN,JSON.parse(L0));
+ // ---- the give-up: a hold nothing plays, late.stuckT past holdT ----
+ Object.assign(CA.late,JSON.parse(LT0));
+ {const r=world(X),hT=X.catchT(r,'holdT'),sT=CA.late.stuckT;pinned(X,r,0);const best=view(X,-0.5,0);
+  ok('late.stuckT is set, the late shot off',sT>0&&CA.late.shot===false);
+  ok('blocked everywhere: held just past holdT',X.pinPlay(r,best,hT+0.01,dt)===0);
+  ok('…held until stuckT past it',X.pinPlay(r,best,hT+sT-0.02,dt)===0);
+  {const v=X.pinPlay(r,best,hT+sT+0.01,dt);ok('…then shot anyway (stuck)',v===1&&r.pcWhy==='stuck','v='+v+' why='+r.pcWhy+' tz='+r.pcTz+' hT='+hT);}
+  X.pinPlayStart(r);r.force=true;X.pinPlay(r,best,hT+sT+0.01,dt);ok('…the dead-ball push is not called stuck',r.pcWhy==='force');r.force=false;
+  CA.late.stuckT=null;X.pinPlayStart(r);ok('…stuckT null: it waits',X.pinPlay(r,best,60,dt)===0);CA.late.stuckT=sT;}
+ {const SN=CA.snake,K0=JSON.stringify(SN);SN.use={rookie:1,pro:1,legend:1};
+  const r=world(X);r.angle=CA.recv.fwdMin+0.4;pinned(X,r,0,3.5);const best=view(X,3.5,0);
+  const v=X.pinPlay(r,best,60,dt);ok('a snake hold nothing plays is fired as the snake',v===1&&r.pcSn===true&&r.pcWhy==='stuck','v='+v);
+  r.force=true;ok('…not with the whistle near: catchStep has that',X.pinPlay(r,best,60,dt)===0);r.force=false;
+  Object.assign(SN,JSON.parse(K0));}
+ Object.assign(LN,JSON.parse(L0));Object.assign(CA.late,JSON.parse(LT0));
  return R;
 }
 
@@ -134,7 +149,12 @@ const MUT=[
  {n:'past holdT the lane is judged on the slide even when it leaves straight',part:'catch',from:'const lnow=(still||sn||sl)?now:',to:'const lnow=true?now:'},
  {n:'a held-on late ball is not counted',part:'catch',from:'else if(!r.pcLn){r.pcLn=1;CAS.laneLate++;}',to:''},
  {n:'…it is counted every frame',part:'catch',from:'if(!r.pcLn){r.pcLn=1;CAS.laneLate++;}',to:'if(true){CAS.laneLate++;}'},
- {n:'…a new hold does not count again',part:'catch',from:'r.pcSn=false;r.pcLn=0;',to:'r.pcSn=false;'}
+ {n:'…a new hold does not count again',part:'catch',from:'r.pcSn=false;r.pcLn=0;',to:'r.pcSn=false;'},
+ {n:'a hold nothing plays is never given up',part:'catch',from:'else if(LT&&LT.stuckT!=null&&',to:'else if(false&&'},
+ {n:'the give-up ignores stuckT',part:'catch',from:"r.pkAge>=catchT(r,'holdT')+LT.stuckT",to:"r.pkAge>=catchT(r,'holdT')"},
+ {n:'the give-up ignores the null switch',part:'catch',from:'LT&&LT.stuckT!=null&&!r.force',to:'LT&&!r.force'},
+ {n:'the give-up takes the whistle',part:'catch',from:'LT.stuckT!=null&&!r.force&&',to:'LT.stuckT!=null&&'},
+ {n:'the give-up waits out a carry that cannot arrive',part:'catch',from:'(r.pcTz==null||still)',to:'r.pcTz==null'}
 ];
 let caught=0;
 for(const m of MUT){

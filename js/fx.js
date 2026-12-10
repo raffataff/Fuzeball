@@ -6,23 +6,12 @@ function flash(col,peak,dur){const f=$('flash');
  f.style.transition='none';f.style.opacity=peak>0?peak:.85;
  requestAnimationFrame(()=>{f.style.transition='opacity '+(dur>0?dur:.5)+'s ease-out';f.style.opacity=0;});}
 /* banner / notice / toast live in js/hud.js, beside the canvas that draws them. */
-// charge verdict colours, indexed by the band shots.js stamps when a wind-up ends: 0 too early, 1 clean, 2 overcooked, 3 no room
-const CHG_COL=CONFIG.shots.charge.bandCol;
-const chgC=new THREE.Color(),chgC2=new THREE.Color();
-// ...and the verdict in words: a coaching tool, so Training and Trials only unless CONFIG.shots.charge.text.inMatch; driven off the marker's edge so shots.js stays clear of the DOM
-function chgSay(r){
- const T=CONFIG.shots.charge.text;
- if(!T.on||(!S.trn&&!T.inMatch))return;
- const lab=T.labels[r.chgEndBand];
- if(lab)notice(lab,T.dur,CHG_COL[r.chgEndBand]);
-}
 // ---- rod holes: the stamina gauge ----
 // the ring drains from the top on stFatRamp and its colour runs off the same figure (length is the reading, green-red hue reinforces it); `gamma` below 1 makes the hue lead the level
 // the level is drawn in the shader (rodHoleShader, models.js); this only moves two uniforms per ring; nothing allocates
 // decoration only: an unconverted skin (no `rod_hole*` objects) leaves rodHoleMeshes empty (node tools/rodholes-check.mjs lists which are done)
 const RH=CONFIG.fx.rodHoles;
 const RH_IDLE=kitLin(RH.idle),RH_WARM=new THREE.Color(RH.warm),RH_HOT=new THREE.Color(RH.hot);
-const RH_BAND=CHG_COL.map(h=>new THREE.Color(h));      // the charge verdict colours, pre-parsed
 const _rhA=new THREE.Color();
 // how tired, 0..1, for the colour: the level's ramp bent by `gamma` so the hue runs ahead of the drain
 function rodHoleSpent(r){return Math.pow(clamp(stFatRamp(r),0,1),RH.gamma);}
@@ -57,18 +46,10 @@ function rodHolesUpdate(rdt){
   const r=rods[e.rod];
   let tf=1,tv=0,tc=RH_IDLE,tg=RH.glow;
   if(r){
-   const ch=RH.charge.on?shotCharge(r):-1;
-   if(ch>=0){
-    // a wind-up owns the ring while it lasts: fills completely in the seat marker's four colours
-    const band=(shotChargeBlock(r)>=CONFIG.shots.charge.blockAt)?3:shotChargeBand(r);
-    tc=RH_BAND[band]||RH_IDLE;tg=RH.charge.glow;
-    tv=(band===1)?1:Math.max(RH.charge.min,ch);
-   }else{
-    tf=rodHoleFill(r);
-    const sp=rodHoleSpent(r);tv=sp;
-    tc=(sp<RH.mid)?_rhA.copy(RH_IDLE).lerp(RH_WARM,RH.mid>0?sp/RH.mid:1)
-                  :_rhA.copy(RH_WARM).lerp(RH_HOT,RH.mid<1?(sp-RH.mid)/(1-RH.mid):1);
-   }
+   tf=rodHoleFill(r);
+   const sp=rodHoleSpent(r);tv=sp;
+   tc=(sp<RH.mid)?_rhA.copy(RH_IDLE).lerp(RH_WARM,RH.mid>0?sp/RH.mid:1)
+                 :_rhA.copy(RH_WARM).lerp(RH_HOT,RH.mid<1?(sp-RH.mid)/(1-RH.mid):1);
   }
   e.fill+=(tf-e.fill)*k;e.v+=(tv-e.v)*k;e.col.lerp(tc,k);
   const pulse=e.v>=RH.pulseFrom?1-RH.pulseDepth*(.5-.5*Math.cos(S.time*RH.pulseHz*Math.PI*2)):1;
@@ -272,7 +253,7 @@ function smokeUpdate(rdt){
 const CX_FIRE=new THREE.Color(0xffad5a),CX_SPARK=new THREE.Color(0xffea95),CX_WHITE=new THREE.Color(0xffffff);
 function cannonExplodeFx(pos){
  const p=pos.clone();p.y=Math.max(p.y,1.5);                 // keep the puff off the floor for the ground-level rings
- if(vfxLive()){vfxCannon(p);flash('#ff8a2a',0.5,0.45);}
+ if(vfxLive()){const FL=CONFIG.fx.vfx.cannon.flash;vfxCannon(p);flash(FL.col,FL.peak,FL.dur);}
  else{
   burst(p,CX_FIRE,CX_SPARK,240,92);      // fireball core
   burstRing(p,CX_FIRE,CX_SPARK,150,72);  // ground shockwave — all fire now, the grey in here only ever glowed
@@ -347,38 +328,18 @@ function fxUpdate(rdt){
   dropRing.material.opacity=.35+Math.sin(S.time*12)*.25;
   const sc=1+fb.m.position.y*.05;dropRing.scale.set(sc,sc,1);}
  else dropRing.visible=false;
- // the rail LEDs show control, and the cone shows charge or serves as a fallback
+ // the rail LEDs show control; the cone is the fallback
  const showInd=(S.phase==='play'||S.phase==='count'||S.phase==='pause');
  const hasRailLeds=typeof railLedsUpdate==='function'&&railLedsUpdate(showInd&&!S.photo?.hideMarks);
  for(let i=0;i<indicators.length;i++){
   const m=indicators[i],s=showInd?S.seats[i]:null,r=s?seatRod(s):null;
   if(!r){m.visible=false;continue;}
-  const CH=CONFIG.shots.charge,k=shotCharge(r);
-  const vt=(k<0&&r.chgEndT!=null)?clamp((S.time-r.chgEndT)/Math.max(.01,CH.holdT),0,1):1;
-  m.visible=!hasRailLeds||k>=0||vt<1;
+  m.visible=!hasRailLeds;
   if(!m.visible)continue;
-  const base=seatCol(s),bad=shotChargeBlock(r)>=CH.blockAt;
-  let sc=1,dip=0,spin=2;
-  if(k>=0){                                                       // winding up
-   const band=shotChargeBand(r),c=bad?CHG_COL[3]:(band>=1?CHG_COL[band]:base);
-   if(m.userData.col!==c){m.userData.col=c;m.material.color.set(c);}  // parsing a hex string per frame
-   dip=bad?0:k*3.2;                              // no pull-back means no dip: the men are not moving
-   sc=bad?1:1+(band===1?.34+Math.sin(S.time*22)*.08:k*.28);
-   spin=bad?2:2+k*7;                                              // it spins up as it winds up
-  }else if(vt<1){                                                 // the verdict, still settling
-   // ...and the words, once, on the frame the stamp changes
-   if(m.userData.vT!==r.chgEndT){m.userData.vT=r.chgEndT;chgSay(r);}
-   const e=1-vt;
-   chgC.set(CHG_COL[r.chgEndBand]||base);chgC2.set(base);
-   m.material.color.copy(chgC.lerp(chgC2,vt));
-   m.userData.col=null;                        // colour is written every frame here, so drop the cache
-   sc=1+e*(r.chgEndBand===1?.55:.26);          // a clean shot gets the bigger stamp
-   dip=-e*CH.holdRise;
-   spin=2+e*7;
-  }else if(m.userData.col!==base){m.userData.col=base;m.material.color.set(base);}
-  m.position.set(r.x,ROD_H+9+Math.sin(S.time*5+i*1.7)*.8-dip,r.offset);
-  if(m.userData.sc!==sc){m.userData.sc=sc;m.scale.setScalar(sc);}
-  m.rotation.y+=rdt*spin;
+  const base=seatCol(s);
+  if(m.userData.col!==base){m.userData.col=base;m.material.color.set(base);}   // parsing a hex string per frame
+  m.position.set(r.x,ROD_H+9+Math.sin(S.time*5+i*1.7)*.8,r.offset);
+  m.rotation.y+=rdt*2;
  }
  pinMarkUpdate(rdt);
  bigGoalUpdate(rdt);

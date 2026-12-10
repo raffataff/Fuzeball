@@ -414,7 +414,7 @@ const MUT=[
  ['same-row guard dropped',()=>mutate('q.top<a.top+m','q.top<a.top')],
  ['an open value hands B to the lobby hook',()=>mutate('&&!NAV.adj&&!NAV.drop&&R.scr&&','&&R.scr&&')],
  ['onPad hook ignored',()=>mutate('&&R.scr.onPad(i,b)','&&false')],
- ['pad presses never mark the pad as in use',()=>mutate("padLabels();}NAV.kind='pad';}","padLabels();}}")],
+ ['pad presses never mark the pad as in use',()=>mutate("padLabels();}NAV.kind='pad';NAV.lastPad=i;}","padLabels();}NAV.lastPad=i;}")],
  ['Switch labelled by print, not position',()=>mutate("nin:{A:{t:'B'},B:{t:'A'},","nin:{A:{t:'A'},B:{t:'B'},")],
  ['PlayStation face buttons typed as letters',()=>mutate("ps:{A:{s:'cross',","ps:{A:{t:'X',")],
  ['family change never re-labels the page',()=>mutate('if(f!==NAV.fam){NAV.fam=f;padLabels();}','if(f!==NAV.fam){NAV.fam=f;}')],

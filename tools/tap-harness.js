@@ -208,7 +208,7 @@ const MUT=[
  {n:'the switch is ignored',from:'if(!TP||!TP.on||',to:'if(!TP||'},
  {n:'a man that is too close is a candidate',from:'if(d<TP.minD||d>TP.maxD||',to:'if(d>TP.maxD||'},
  {n:'a man that is too far is a candidate',from:'if(d<TP.minD||d>TP.maxD||',to:'if(d<TP.minD||'},
- {n:'the room to run is not asked for',from:'<TP.room)continue;',to:'<-99)continue;'},
+ {n:'the room to run is not asked for',from:'<TP.room))continue;',to:'<-99))continue;'},
  {n:'a cannonballed man is a candidate',from:'if(j<0||j>=r.baseZ.length||!manLive(r,j))continue;',to:'if(j<0||j>=r.baseZ.length)continue;'},
  {n:'the lane at the receiver is not asked to be open',from:'if(out>=SWINGS.pinShot.open&&(!best||out>best.out))',to:'if(!best||out>best.out)'},
  {n:'the WORSE lane wins',from:'(!best||out>best.out)',to:'(!best||out<best.out)'},

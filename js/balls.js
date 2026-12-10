@@ -22,6 +22,7 @@ function makeBall(key){
   // cT = last-contact sim time per surface [floor/roof, wall, ball] for the audio gate (physics.js hitFresh); -1e9 = never touched (0 would swallow the first contact)
   const b={m,owned,v:new THREE.Vector3(),t,key,scored:false,didSplit:false,trailT:0,light:null,spin:0,stuckT:0,graceT:0,knuckT:0,overBar:0,noGoal:0,outWall:0,cT:[-1e9,-1e9,-1e9],
    cannonTimer:key==='cannon'?CONFIG.cannonball.timer:-1,
+   fz:0,fcK:-1,fcT:0,fzT:0,bstR:null,   // fireball charge (1 = alight), the last man that charged it and when, when it goes out; the boosted striker it left (manBlast)
    warnShell:null,warnLight:null,
    prev:new THREE.Vector3(),cur:new THREE.Vector3(),
    // moments (js/moments.js): on-target projection, pending save verdict, last contact and last swing, woodwork/save latches; momReset clears them
@@ -43,7 +44,7 @@ function makeBall(key){
   S.balls.push(b);return b;
 }
 // call after any hard set of m.position outside physics (serve, redrop, split, NaN redrop): snaps the interp buffers so it doesn't streak
-function syncBall(b){b.overBar=0;b.noGoal=0;b.over=0;b.cur.copy(b.m.position);b.prev.copy(b.m.position);if(b.light)b.light.position.copy(b.m.position);primeBallHist(b);momReset(b);msReset(b);}
+function syncBall(b){b.overBar=0;b.noGoal=0;b.cur.copy(b.m.position);b.prev.copy(b.m.position);if(b.light)b.light.position.copy(b.m.position);primeBallHist(b);momReset(b);msReset(b);}
 // per-frame cannonball warning: inside the warn window the outline shell and a bleed light pulse red, snapping on each countdown beep; wall-clock S.time, own shell/light only
 function cannonballWarn(b){
   if(!b.warnShell)return;                      // non-cannon balls carry no shell at all
@@ -160,6 +161,27 @@ function serve(){
  msRallyReset();   // matchstats.js: a serve starts a new rally (the longest-rally clock)
 }
 
+// a fireball's charge (b.t.charge): a touch by a new man, or the same one past `gap`, adds per + dv × perV; full = it lights and surges
+function fireCharge(b,r,i,dv){
+ const C=b.t.charge,k=r.idx*16+i;
+ if(b.fz>=1||(k===b.fcK&&S.time-b.fcT<C.gap))return;
+ b.fcK=k;b.fcT=S.time;
+ b.fz=Math.min(1,b.fz+C.per+dv*C.perV);
+ if(b.fz<1)return;
+ b.fzT=C.burn>0?S.time+C.burn:Infinity;
+ const v=b.v,sp=Math.hypot(v.x,v.y,v.z),s=sp>0?Math.min(C.surge,b.t.maxV/sp):1;
+ v.x*=s;v.y*=s;v.z*=s;
+ if(typeof notice==='function')notice(C.label,1.2,b.t.trail);
+ Au.play('fire_ignite',{src:b});
+}
+// every step: a charge left alone drains; a lit ball goes out after its burn
+function chargeUpdate(dt){
+ for(const b of S.balls){
+  const C=b.t.charge;if(!C)continue;
+  if(b.fz>=1){if(S.time>=b.fzT){b.fz=0;b.fcK=-1;}continue;}
+  if(b.fz>0&&S.time-b.fcT>C.idle)b.fz=Math.max(0,b.fz-C.cool*dt);
+ }
+}
 function cannonballUpdate(dt){
   for(const b of S.balls){
    if(b.cannonTimer<0)continue;

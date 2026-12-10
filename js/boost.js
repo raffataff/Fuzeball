@@ -3,14 +3,14 @@
 // boost (S.eff[team].boost) multiplies a rod's strike impulse and lifts the ball's speed ceiling (physics.js collideRod) and showed nothing on the table; this shows it in two layers
 // THE HIT: a boosted strike that leaves the boot fast gets a flash, a ring and a fan of sparks off the ball and a small camera punch, and the ball keeps a gold comet behind it
 //   boostTouch is the one hook (collideRod, both contact passes), boostTrail rides spawnTrail (fx.js)
-// THE STATE: every boot of a boosted team glows (one Points draw a team), the handle knobs go gold, a wave runs the rods at pickup, the glow stutters out in the last seconds and ends in a pop,
+// THE STATE: every boot of a boosted team glows (one Points draw a team, and a gold pool on the pitch under each boot), the handle knobs go gold, a wave runs the rods at pickup, the glow stutters out in the last seconds and ends in a pop,
 //   and the rod-hole stamina rings flash gold with it (boostRing rides rodHolesUpdate, fx.js)
 //   boostUpdate rides fxUpdate, boostBuild rides the warm pass (fracture.js), boostClear rides the match start (flow.js); tuning in CONFIG.fx.boost
 
 const BO=CONFIG.fx.boost;
 const BOS={pn:[-9,-9],col:null,hot:null,rgb:null,gold:null};
-const BOG={built:false,pts:[null,null],tm:[{live:false,age:0,until:0,men:[],kn:[]},{live:false,age:0,until:0,men:[],kn:[]}]};
-const _boC=new THREE.Color(),_boW=new THREE.Color(0xffffff),_boG=new THREE.Color(),_boP=[0,0,0];
+const BOG={built:false,pts:[null,null],pool:[null,null],tm:[{live:false,age:0,until:0,men:[],kn:[]},{live:false,age:0,until:0,men:[],kn:[]}]};
+const _boC=new THREE.Color(),_boW=new THREE.Color(0xffffff),_boG=new THREE.Color(),_boP=[0,0,0,0],_boM=new THREE.Matrix4();
 
 function boostSetup(){
  if(BOS.col)return;
@@ -57,6 +57,24 @@ function boostHit(b,r,sp){
   if(BO.light>0)vfxLight(null,true,x,y+3,z,BO.col,48,BO.light*(0.4+0.6*k),0.03,9,0);
  }
 }
+// a power shot through a man (physics.js manBlast): a flash and sparks where he stood, thrown along the shot, a punch, a light and a sound
+function boostBlast(b,r,i,off){
+ Au.play('man_blast',{src:b});
+ if(!BO.on||!(typeof vfxLive==='function'&&vfxLive()))return;
+ boostSetup();
+ const X=BO.blast,x=r.x,y=ROD_H+manY(r.team)*0.5,z=(off!=null?off:r.offset)+r.baseZ[i];
+ let hx=b.v.x,hz=b.v.z;const hl=Math.hypot(hx,hz)||1;hx/=hl;hz/=hl;
+ if(cfg.particles){
+  const FL=X.flash,SK=X.sparks;
+  vfxBlast(2,x,y,z,0,0,0,FL.life,FL.size[0],FL.size[1],BOS.hot,FL.power,BOS.col);
+  for(let k=0;k<SK.n;k++){
+   const d=vfxDir(hx,0.3,hz,SK.cone),s=vfxRg(SK.speed);
+   vfxSpk(x,y,z,d[0]*s,d[1]*s,d[2]*s,vfxRg(SK.life),Math.random()<0.5?BOS.hot:BOS.col,SK.power*rand(0.7,1.1),vfxRg(SK.size),2.0,1,0.05,1,0);
+  }
+ }
+ vfxPunch(hx,hz,X.punch);
+ if(X.light>0)vfxLight(null,true,x,y+2,z,BO.col,40,X.light,0.03,8,0);
+}
 // the comet: streaks and glints shed behind a ball a power hit threw while it is still quick; the sprite trail's own colour is boostTrail
 function boostComet(rdt){
  if(!S.balls)return;
@@ -85,28 +103,36 @@ function boostTrail(s,b){
 }
 
 // --- the state ---
-// a boot's centre in the world, off the displayed pose of its rod (pivot.rotation.z is the interpolated angle)
+// a boot's glow point in the world off the displayed pose (pivot.rotation.z is the interpolated angle): the physics foot box's centre, fitted to the drawn feet, moved glow.at toward the sole and the toe; o[3] = how far it is above its resting height
 function boostBoot(r,mi,o){
- const a=r.pivot.rotation.z,ca=Math.cos(a),sa=Math.sin(a),G=BO.glow,lx=G.fwd*r.kickDir,ly=PLAYER_H+G.up;
- o[0]=r.x+lx*ca-ly*sa;o[1]=ROD_H+lx*sa+ly*ca;o[2]=r.pivot.position.z+r.baseZ[mi];
+ const a=r.pivot.rotation.z,ca=Math.cos(a),sa=Math.sin(a),A=BO.glow.at,d=ARM*FOOT_T+FOOT_BOX_OFF.x+A.down,e=(FOOT_BOX_OFF.y+A.fwd)*r.kickDir;
+ o[0]=r.x+sa*d+ca*e;o[1]=ROD_H-ca*d+sa*e;o[2]=r.pivot.position.z+r.baseZ[mi];o[3]=o[1]-ROD_H+d;
  return o;
-}
-function boostManAlive(r,mi){const ru=r.removedUntil[mi];return (!ru||ru<=S.time)&&r.men[mi].visible!==false;}
+}function boostManAlive(r,mi){const ru=r.removedUntil[mi];return (!ru||ru<=S.time)&&r.men[mi].visible!==false;}
 // one resident Points a team (up to a team's 11 boots), hidden until a boost lands, so its shader compiles with the scene
+// one resident Points a team (up to a team's 11 boots) and one instanced pool on the pitch, hidden until a boost lands, so their shaders compile with the scene
 function boostBuild(){
  if(BOG.built||!BO.on||typeof scene==='undefined'||!scene||typeof spriteTex==='undefined'||!spriteTex)return;
+ const n=BO.glow.max,PL=BO.glow.pool;
  for(let t=0;t<2;t++){
-  const g=new THREE.BufferGeometry(),n=BO.glow.max;
+  const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));
   g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3));
   const m=new THREE.PointsMaterial({map:spriteTex,size:BO.glow.size,sizeAttenuation:true,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
   const p=new THREE.Points(g,m);
   p.frustumCulled=false;p.visible=false;p.renderOrder=5;
   scene.add(p);BOG.pts[t]=p;
+  if(!PL.on)continue;
+  const pg=new THREE.PlaneGeometry(1,1);pg.rotateX(-Math.PI/2);
+  const pm=new THREE.MeshBasicMaterial({map:spriteTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const q=new THREE.InstancedMesh(pg,pm,n);
+  for(let i=0;i<n;i++)q.setColorAt(i,_boC.setRGB(0,0,0));   // instanceColor exists before the warm compiles the program
+  q.count=0;q.frustumCulled=false;q.visible=false;q.renderOrder=4;q.castShadow=q.receiveShadow=false;
+  q.userData.warmShow=on=>{if(on){q.userData.wv=[q.visible,q.count];q.visible=true;q.count=Math.max(1,q.count);}else{[q.visible,q.count]=q.userData.wv;}};   // the prime draws it once (models.js warmRelease)
+  scene.add(q);BOG.pool[t]=q;
  }
  BOG.built=true;
-}
-// the handles: the shared team glow material and every rod GLB's own clone of it
+}// the handles: the shared team glow material and every rod GLB's own clone of it
 function boostKnobs(t){
  const out=[],seen=new Set(),add=m=>{if(!m||seen.has(m)||!m.emissive)return;seen.add(m);out.push({m:m,c:m.color.clone(),e:m.emissive.clone(),i:m.emissiveIntensity});};
  if(typeof teamGlow!=='undefined')add(teamGlow[t]);
@@ -185,16 +211,16 @@ function boostRing(r,g){
 function boostGlow(rdt){
  if(!BOG.built){boostBuild();if(!BOG.built)return;}
  if(!BOS.col&&typeof vfxLin==='function')boostSetup();
- const live=S.phase!=='menu',hide=S.phase==='replay',fxp=boostFxOn(),G=BO.glow,E=BO.end,SM=BO.smear;
+ const live=S.phase!=='menu',hide=S.phase==='replay',fxp=boostFxOn(),G=BO.glow,E=BO.end,SM=BO.smear,PL=G.pool;
  for(let t=0;t<2;t++){
   const T=BOG.tm[t],until=S.eff[t].boost,on=live&&until>S.time;
   if(on&&(!T.live||until>T.until+0.5))boostOnset(t,T,until,!T.live);
   else if(!on&&T.live)boostEnd(t,T,live);
-  const P=BOG.pts[t];
-  if(!on){if(P&&P.visible)P.visible=false;continue;}
+  const P=BOG.pts[t],Q=BOG.pool[t];
+  if(!on){if(P&&P.visible)P.visible=false;if(Q&&Q.visible)Q.visible=false;continue;}
   T.until=until;T.age+=rdt;
   const left=until-S.time,w=left<E.warn?1-left/E.warn:0,pos=P.geometry.attributes.position.array,col=P.geometry.attributes.color.array;
-  let n=0,teamK=0;
+  let n=0,nq=0,teamK=0;
   for(const m of T.men)m.r.boK=0;
   for(const m of T.men){
    const r=m.r,mi=m.mi;
@@ -221,6 +247,12 @@ function boostGlow(rdt){
    pos[n*3]=_boP[0]+cx*cl;pos[n*3+1]=_boP[1]+cy*cl;pos[n*3+2]=_boP[2]+cz*cl;
    const c=G.power*k;
    col[n*3]=BOS.rgb[0]*c;col[n*3+1]=BOS.rgb[1]*c;col[n*3+2]=BOS.rgb[2]*c;
+   // the pool under it, fading as the boot lifts off the pitch
+   const kq=k*clamp(1-_boP[3]/PL.fade,0,1);
+   if(Q&&kq>0.002){
+    _boM.makeScale(PL.size*PL.len,1,PL.size);_boM.setPosition(_boP[0],PL.y,_boP[2]);
+    Q.setMatrixAt(nq,_boM);Q.setColorAt(nq,_boC.setRGB(BOS.rgb[0]*PL.power*kq,BOS.rgb[1]*PL.power*kq,BOS.rgb[2]*PL.power*kq));nq++;
+   }
    if(k>teamK)teamK=k;
    if(k>r.boK)r.boK=k;
    n++;
@@ -229,6 +261,7 @@ function boostGlow(rdt){
   P.geometry.setDrawRange(0,n);
   P.geometry.attributes.position.needsUpdate=true;P.geometry.attributes.color.needsUpdate=true;
   P.visible=n>0&&!hide;
+  if(Q){Q.count=nq;Q.instanceMatrix.needsUpdate=true;if(Q.instanceColor)Q.instanceColor.needsUpdate=true;Q.visible=nq>0&&!hide;}
   // the handles follow the brightest boot of the team
   const kh=clamp(teamK,0,1.2);
   for(const q of T.kn){
@@ -238,7 +271,6 @@ function boostGlow(rdt){
   }
  }
 }
-
 function boostUpdate(rdt){
  if(!BO.on||!(rdt>0)||typeof S==='undefined'||typeof rods==='undefined')return;
  if(!BOS.gold&&typeof kitLin==='function')BOS.gold=kitLin(BO.col);
@@ -256,5 +288,6 @@ function boostClear(){
   boostKnobsRestore(T);
   T.live=false;T.age=0;T.men=[];
   if(BOG.pts[t])BOG.pts[t].visible=false;
+  if(BOG.pool[t])BOG.pool[t].visible=false;
  }
 }

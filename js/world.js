@@ -138,7 +138,7 @@ function initThree(){
  teamGlow[0]=new THREE.MeshStandardMaterial({color:kitLin(cfg.redColor),emissive:kitLin(cfg.redColor),emissiveIntensity:.55,roughness:.4});
   teamGlow[1]=new THREE.MeshStandardMaterial({color:kitLin(cfg.blueColor),emissive:kitLin(cfg.blueColor),emissiveIntensity:.55,roughness:.4});
   buildTable();buildArenaTable();buildGround();buildFxPools();buildFxLightPool();buildRoomLightPool();buildBallReflect();
-  scene.environment=bakeSyntheticEnv(CONFIG.rooms.open.env);   // seed a neutral reflection env so metals aren't black before applyRoom runs
+  scene.environment=bakeSyntheticEnv((CONFIG.rooms.open||CONFIG.rooms[cfg.room]).env);   // seed a neutral reflection env so metals aren't black before applyRoom runs
   addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderDirty();});
   applyDisplay();   // apply saved Display settings (render scale / shadows) at boot
 }
@@ -281,7 +281,7 @@ function applyDisplay(){
 let _dispFog=true;   // matches the starting state (cfg.atmos defaults to high)
 function applyFog(){
  if(!scene)return;
- const on=(typeof hazeLevel==='function'?hazeLevel():cfg.atmos)!=='off', rm=activeRoom||CONFIG.rooms.open;
+ const on=(typeof hazeLevel==='function'?hazeLevel():cfg.atmos)!=='off', rm=activeRoom||CONFIG.rooms.open||CONFIG.rooms[cfg.room];
  if(on){
   const f=rm.fog||[200,430];
   // rebuilt rather than mutated: turning fog back on finds scene.fog null
@@ -726,8 +726,7 @@ function buildRods(){
     const r={idx,x:d.x,team:d.team,role:d.role,men,baseZ,maxOff,pivot,handle:null,collar:null,rodBar:null,rodModel:null,
      offset:0,target:0,slideV:0,angle:0,prevAngle:0,prevOffset:0,angVel:0,vz:0,
      kickT:-1,kickStyle:null,kickDir:d.team===0?1:-1,raise:false,raiseKeep:false,kickHold:false,padAngleTarget:0,padAngleOn:false,tcSpin:0,cd:0,exert:0,aiMan:-1,
-     // player shot verbs (js/shots.js): chg = charge 0..1 (-1 = idle), chgA = wind-up angle, shotOn/Pow/Ctl = what the next contact is worth (all physics reads), trem is display-only
-     chg:-1,chgRel:0,chgA:null,chgSrc:null,chgHeld:0,chgSweet:false,trem:0,
+     // player shot verbs (js/shots.js): shotOn/Pow/Ctl = what the next contact is worth (all physics reads)
      shotOn:false,shotPow:1,shotCtl:1,shotTrack:1,shotExert:1,
      // the player's hold, in the shape holdCfg's consumers read; mutated in place
      hold:{on:false,holdRest:KICK.rest,holdGrip:KICK.grip,carryMult:1,sideRest:KICK.sideRest},

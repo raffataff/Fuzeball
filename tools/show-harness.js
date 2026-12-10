@@ -23,12 +23,13 @@ function kitLin(h){return new THREE.Color(h);}
 function warmPush(g){WARM.push(g);}function renderDirty(){DIRTY++;}
 var camera=new THREE.PerspectiveCamera(55,16/9,1,700);camera.position.set(5,5,5);
 var scene=new THREE.Scene(),renderer=null;
+var hemiLight=new THREE.HemisphereLight(),dirLight=new THREE.DirectionalLight(),roomLightPool={point:[new THREE.PointLight(),new THREE.PointLight()],spot:[],dir:[]},roomShadowPool={point:[],spot:[],dir:[]};
 `;
 const EXPORT=`;globalThis.X={CONFIG:CONFIG,SHC:SHC,SH:SH,SHW:SHW,S:S,cfg:cfg,CAM:CAM,MATCH:MATCH,MSTAT:MSTAT,F:F,FLS:FLS,CINE:CINE,camera:camera,scene:scene,THREE:THREE,HUD:HUD,Au:Au,
  get LIM(){return LIM;},set LIM(v){LIM=v;},get SIDE(){return SIDE;},set SIDE(v){SIDE=v;},log:{warm:WARM,au:AUL},get dirty(){return DIRTY;},rods:rods,TN:TN,
  showSee:showSee,shPages:shPages,shText:shText,shTW:shTW,shClean:shClean,shBoardsTick:shBoardsTick,shLineMode:shLineMode,shLineU:shLineU,showPitchPatch:showPitchPatch,shLinesTick:shLinesTick,
  walkLen:walkLen,walkStart:walkStart,walkStop:walkStop,walkSkip:walkSkip,walkPad:walkPad,walkTick:walkTick,walkCam:walkCam,walkEndPose:walkEndPose,walkU:walkU,showTick:showTick,
- feelPose:feelPose,feelFrame:feelFrame};`;
+ feelPose:feelPose,feelFrame:feelFrame,hemiLight:hemiLight,dirLight:dirLight,roomLightPool:roomLightPool};`;
 
 const THREE_SRC=rd('vendor/three.bundle.js');
 function boot(src){
@@ -226,10 +227,37 @@ function walk(X){
  const cards=C.cards;ok(cards.full[0][1]<=cards.full[1][0]+0.1&&cards.full[0][0]<cards.full[1][0],'team 0\'s card comes before team 1\'s');
 }
 
+// the goal sirens: the scoring net's pair spins, the room dims and comes back exactly; a pause holds it, a cut ends it
+function sirens(X){
+ reset(X);const S=X.S,Z=X.SHC.siren,SH=X.SH,D=1-Z.dim,[p0,p1]=X.roomLightPool.point;
+ X.showTick(0);
+ X.hemiLight.intensity=2;X.dirLight.intensity=3;p0.intensity=5;p0._rlFree=false;p1.intensity=0;p1._rlFree=true;X.scene.environmentIntensity=.8;X.scene.backgroundIntensity=.7;
+ S.phase='play';X.showTick(1/60);
+ ok(SH.sr&&SH.sr.e.length===2&&SH.sr.e.every(e=>e.L.length===2),'two beacons at each end');
+ ok(X.log.warm.includes(SH.sr.g),'the sirens go through the warm queue');
+ const q=SH.sr.e[1].L[0].o.position;ok(near(q.x,Z.at[0])&&near(Math.abs(q.z),Z.at[2])&&near(q.y,Z.at[1]),'placed beside the +x goal');
+ ok(SH.sr.e.every(e=>e.L.every(l=>!l.sp.visible))&&X.hemiLight.intensity===2,'still, and the room as it was, before a goal');
+ S.score[0]=1;S.phase='goal';for(let i=0;i<30;i++)X.showTick(1/60);
+ const e1=SH.sr.e[1],e0=SH.sr.e[0];
+ ok(e1.L.every(l=>l.sp.visible)&&e0.L.every(l=>!l.sp.visible),'red scores: only the +x pair spins');
+ ok(e1.ang>0.3&&e1.col.getHexString()==='c8102e','it turns, in the scorer colour');
+ ok(e1.L.every(l=>l.dM.emissive.r>0)&&e0.L.every(l=>l.dM.emissive.r===0),'the scoring pair light their domes');
+ ok(near(X.hemiLight.intensity,2*D,1e-3)&&near(X.dirLight.intensity,3*D,1e-3)&&near(p0.intensity,5*D,1e-3)&&near(X.scene.environmentIntensity,.8*D,1e-3)&&near(X.scene.backgroundIntensity,.7*D,1e-3),'the room dims');
+ ok(p1.intensity===0,'a free pool light stays off');
+ S.phase='pause';const a=e1.ang;for(let i=0;i<10;i++)X.showTick(1/60);
+ ok(e1.ang===a&&near(X.hemiLight.intensity,2*D,1e-3),'a pause holds it');
+ S.phase='goal';const T=Z.T!=null?Z.T:X.MATCH.goalHold;for(let i=0;i<(T+.5)*60;i++)X.showTick(1/60);
+ ok(e1.L.every(l=>!l.sp.visible)&&X.hemiLight.intensity===2&&X.dirLight.intensity===3&&p0.intensity===5&&X.scene.environmentIntensity===.8&&X.scene.backgroundIntensity===.7,'after the hold: still, every light back exactly');
+ S.score[1]=1;for(let i=0;i<20;i++)X.showTick(1/60);
+ ok(e0.L.every(l=>l.sp.visible)&&X.hemiLight.intensity<2,'blue scores: the -x pair');
+ S.phase='replay';X.showTick(1/60);
+ ok(e0.L.every(l=>!l.sp.visible)&&X.hemiLight.intensity===2&&p0.intensity===5,'a replay cuts it at once');
+}
+
 function run(src){
  pass=0;fail=0;fails.length=0;
  const X=boot(src);
- signals(X);boards(X);lines(X);walk(X);
+ signals(X);boards(X);lines(X);walk(X);sirens(X);
  // the hooks
  const H=rd('index.html'),FL=rd('js/flow.js'),MN=rd('js/main.js'),IN=rd('js/input.js'),SHT=rd('js/shots.js'),FX=rd('js/fx.js'),HD=rd('js/hud.js'),MD=rd('js/models.js'),OP=rd('js/options.js'),CF=rd('js/config.js'),ST=rd('js/state.js');
  ok(H.includes("'js/feel.js','js/show.js',")&&H.includes('id="optWalkout"'),'index.html loads js/show.js after feel.js and has the Walkout select');
@@ -257,6 +285,11 @@ function mutate(from,to,label){
  return {broke:r.fail>base.fail};
 }
 const MUT=[
+ ['if(k>=1){if(D.on){for(const p of D.l)p[0].intensity=p[1];','if(k>=1){if(D.on){','the lights never come back'],
+ ['const u=live&&(g.team===0?1:0)===i?SH.t-g.t:-1;','const u=live?SH.t-g.t:-1;','both nets spin'],
+ ["if(S.phase==='pause'||S.photo&&S.photo.freeze)return;\n const g=SH.goal","const g=SH.goal",'a pause cuts the sirens'],
+ ['l.sp.visible=a>0;','l.sp.visible=true;','the beams always show'],
+ ['shDim(1-Z.dim*top);','','the room never dims'],
  ['for(let t=0;t<2;t++){if(S.score[t]>SH.sc[t])SH.goal={team:t,t:SH.t};SH.sc[t]=S.score[t];}','for(let t=0;t<2;t++){if(S.score[t]!==SH.sc[t])SH.goal={team:t,t:SH.t};SH.sc[t]=S.score[t];}','a reset reads as a goal'],
  ['for(let t=0;t<2;t++){if(S.score[t]>SH.sc[t])SH.goal={team:t,t:SH.t};SH.sc[t]=S.score[t];}','for(let t=0;t<2;t++){if(S.score[t]>SH.sc[t])SH.goal={team:t,t:SH.t};}','the goal never settles'],
  ["if(SH.ph==='count'&&S.phase==='play')SH.kick=SH.t;","if(S.phase==='play')SH.kick=SH.t;",'any return to play is a kickoff'],

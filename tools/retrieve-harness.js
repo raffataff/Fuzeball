@@ -94,9 +94,9 @@ function suite(X){
  {const r=mkRod(X,{offset:-3});const b=mkBall(X,-1.5,-1.0);X.retrieveStep(r,{m:b.m,v:b.v,real:b,scored:false},{cd:1});
   ok('…and at -z of it, to -z',r.retDir===-1&&r.target<r.offset,'retDir='+r.retDir+' tgt='+r.target);}
  {const r=mkRod(X,{offset:9.9,baseZ:[0]});const b=mkBall(X,-1.5,8.0);X.retrieveStep(r,{m:b.m,v:b.v,real:b,scored:false},{cd:1});
-  ok('pinned at his slide limit with the only way clear THROUGH a close ball: give up rather than push past it',r.act===null&&r.retCd>=X.AIC.retrieve.cd*2-1e-9,'act='+r.act);}
+  ok('pinned at his slide limit with the only way clear THROUGH a close ball: crosses it with the leg up and forward',r.act==='retrieve'&&r.retDir===-1&&r.retFl===true&&r.pinPose===true&&Math.abs(r.pinA-X.AIC.catch.recv.lift.angle)<1e-9,'act='+r.act+' retDir='+r.retDir+' retFl='+r.retFl);}
  {const r=mkRod(X,{offset:9.9,baseZ:[0]});const b=mkBall(X,-4.5,8.0);X.retrieveStep(r,{m:b.m,v:b.v,real:b,scored:false},{cd:1});
-  ok('…but a ball beyond the reach of a passing boot may be crossed',r.act==='retrieve'&&r.retDir===-1,'act='+r.act+' retDir='+r.retDir);}
+  ok('…a ball beyond the reach of a passing boot is crossed with the leg down',r.act==='retrieve'&&r.retDir===-1&&!r.retFl&&!r.pinPose,'act='+r.act+' retDir='+r.retDir+' retFl='+r.retFl);}
  // ---- the pin --------------------------------------------------------------------------------------------------
  {const r=mkRod(X,{offset:0});const b=mkBall(X,-3,0);const o=run(X,r,b);
   const pinning=o.tr.filter(t=>t.ph==='pin'&&t.pose&&!t.pinB);
@@ -192,8 +192,9 @@ console.log('  '+(total-bad)+' passed, '+bad+' failed');
 const MUT=[
  {n:'side no longer waits for the lane to clear (lifts on the ball)',part:'guard',from:'if(inLaneZ(r,bz,cz)){\n   if(!r.retDir)',to:'if(false&&inLaneZ(r,bz,cz)){\n   if(!r.retDir)'},
  {n:'the direction is the nearest clear offset again, not AWAY from the man',part:'guard',from:',away=(nm>=0&&r.baseZ[nm]+r.offset-bz<0)?-1:1;',to:',away=(nm>=0&&r.baseZ[nm]+r.offset-bz<0)?1:-1;'},
- {n:'a pinned-at-the-limit man crosses a close ball anyway',part:'guard',from:'else if(rel<RT.crossRel||up)r.retDir=-away;',to:'else if(true)r.retDir=-away;'},
- {n:'a far ball is never crossed',part:'guard',from:'else if(rel<RT.crossRel||up)r.retDir=-away;',to:'else if(up)r.retDir=-away;'},
+ {n:'at the slide limit a close ball is given up on again',part:'guard',from:'else{r.retDir=-away;if(rel>=RT.crossRel)r.retFl=true;}',to:'else if(rel<RT.crossRel)r.retDir=-away;else{retrieveEnd(r,RT.cd*2);return;}'},
+ {n:'a close ball is crossed with the leg down',part:'guard',from:'if(rel>=RT.crossRel)r.retFl=true;',to:''},
+ {n:'a far ball is crossed with the leg up too',part:'guard',from:'if(rel>=RT.crossRel)r.retFl=true;',to:'r.retFl=true;'},
  {n:'the slide-in starts before the boot is over the ball',part:'guard',from:'if(backHit(r,KICK.raiseA*dir,mn.o)===null)retrievePhase(r,\'over\');',to:'if(true)retrievePhase(r,\'over\');'},
  {n:'the pin pose is set at the final angle before the leg settles',part:'guard',from:'r.pinA+=clamp(pose*dir-r.angle,-RT.pinLead,RT.pinLead);',to:'r.pinA=pose*dir;'},
  {n:'the keeper plays a caught ball at once (no settle)',part:'guard',from:'if(r.retHold>=RT.settleT&&r.cd<=0){',to:'if(r.cd<=0){'},
@@ -220,9 +221,9 @@ const MUT=[
  {n:'an unreachable ball no longer ends the action',part:'guard',from:'if(!mn){retrieveEnd(r,RT.cd);return;}',to:'if(!mn){return;}'},
  {n:'ending leaves the pin held',part:'guard',from:' if(r.pinB)pinRelease(r);\n r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;\n r.act=null;',to:' r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;\n r.act=null;'},
  {n:'ending leaves the pin flags up',part:'guard',from:' r.pinOn=false;r.pinPose=false;r.pinA=null;r.pinFwd=false;\n r.act=null;',to:' r.act=null;'},
- {n:'the re-seat does not hold the leg up',part:'guard',from:'if(up){r.pinOn=true;r.pinPose=true;r.pinA=AIC.catch.recv.lift.angle*dir;}',to:''},
+ {n:'the re-seat does not hold the leg up',part:'guard',from:'if(r.retFl){r.pinOn=true;r.pinPose=true;r.pinA=AIC.catch.recv.lift.angle*dir;}',to:''},
  {n:'…it holds it at the wrong angle',part:'guard',from:'r.pinA=AIC.catch.recv.lift.angle*dir;}',to:'r.pinA=-AIC.catch.recv.lift.angle*dir;}'},
- {n:'every retrieve holds the leg up',part:'guard',from:'const up=r.retFl;',to:'const up=true;'},
+ {n:'every retrieve holds the leg up',part:'guard',from:'if(r.retFl){r.pinOn=true;',to:'if(true){r.pinOn=true;'},
  {n:'the leg is not let go once the man is clear',part:'guard',from:'r.retFl=false;r.pinOn=false;r.pinPose=false;r.pinA=null;\n  retrievePhase(r,\'lift\');',to:'retrievePhase(r,\'lift\');'},
  {n:'ending leaves the re-seat flag up',part:'guard',from:'r.retCd=cd||0;r.retFl=false;',to:'r.retCd=cd||0;'},
  {n:'the retrieve always reads the delayed view',part:'guard',from:'p=(live?ball:best).m.position',to:'p=best.m.position'},

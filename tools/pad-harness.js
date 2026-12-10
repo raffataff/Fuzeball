@@ -32,8 +32,7 @@ function boot(F){
   slice(F.sh,'function shotsOn(){','\n'),
   slice(F.sh,'function shotTrigD(gp,i){','// --- power and tracking ---'),
   slice(F.sh,'function shotInNew(){','\n'),
-  slice(F.sh,'// one pad read into o;','function shotKbmAxis('),
-  slice(F.sh,'function shotKickPress(TC){','// live charge for the readouts'),
+  slice(F.sh,'// one pad read into o','function shotKbmAxis('),
   slice(F.sh,'function shotPinBtns(r,just){','// where the pin pass crosses'),
   slice(F.in,'function slideBy(','function userControlUpdate('),
   slice(F.in,'function gpDown(gp,i){','\n'),
@@ -53,7 +52,7 @@ function boot(F){
 
 const FIX=1/120,FR=1/60;
 const rod=o=>Object.assign({offset:0,target:0,maxOff:60,kickDir:1,angle:0,team:0,kickT:-1,kickStyle:null,kickHit:false,pinB:null,fwdR:false,act:null,
- padAngleOn:false,padAngleTarget:0,raise:false,chgSrc:null,tcSpin:0,H:null},o||{});
+ padAngleOn:false,padAngleTarget:0,raise:false,tcSpin:0,H:null},o||{});
 const seat=r=>({team:0,rod:r,tcMult:1,padAngleArm:true,padRs:0,kickW:-1,kickR:null,padRaise:false,shotPad:null,slideArm:0});
 // a standard-layout pad: axes lx ly rx ry, LT 6 / RT 7 analog, btn = buttons held
 function pad(o){o=o||{};const b=[];for(let i=0;i<18;i++)b.push({pressed:false,value:0});

@@ -42,7 +42,7 @@ function momContact(b,r){
  if(!momOn())return;
  const p=b.m.position,sw=r.kickT>=0;
  momSaveTest(b,r,p);                      // reads b.tc — must run BEFORE it's overwritten
- const rec={team:r.team,role:r.role,swing:sw,snake:sw&&r.kickStyle==='snake',x:p.x,z:p.z,t:S.time};
+ const rec={team:r.team,role:r.role,swing:sw,snake:sw&&r.kickStyle==='snake',pin:sw&&r.kickStyle==='pinShot',x:p.x,z:p.z,t:S.time};
  // a swing starts a new shot, so the bend accumulator restarts; a passive touch doesn't reset it
  b.tc=rec;if(sw){b.shot=rec;b.curl=0;}
 }

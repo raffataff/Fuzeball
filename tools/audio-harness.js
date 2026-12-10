@@ -161,10 +161,14 @@ function suite(src,verbose){
   Au.ctx.currentTime+=1;const o0=osc();Au.kick(30,{},ball(0,0));
   ok('a recorded kick replaces the synthesized one',osc()===o0&&[b1,b2,b3].includes(fired()));
   Au.ctx.currentTime+=1;Au.kick(88,{},ball(0,0));ok('a hard hit plays the _hard take',fired()===bh);
+  const bl0=AUSND.ball_kick.balls;AUSND.ball_kick.balls=false;
+  Au.ctx.currentTime+=1;Au.kick(30,{},ball(0,0,'fire'));ok('balls:false: a fireball plays the shared take',[b1,b2,b3].includes(fired()));
+  Au.ctx.currentTime+=1;Au.kick(88,{},ball(0,0,'fire'));ok('…and the shared hard take',fired()===bh);
+  AUSND.ball_kick.balls=true;
   Au.ctx.currentTime+=1;Au.kick(30,{},ball(0,0,'fire'));ok('a fireball plays its own take',fired()===bf);
   Au.ctx.currentTime+=1;Au.kick(88,{},ball(0,0,'fire'));ok('…and its own take for a hard hit with no hard set of its own',fired()===bf);
   const bfh=buf(A);Au.bank.ball_kick_hard_fire=[bfh];Au.ctx.currentTime+=1;Au.kick(88,{},ball(0,0,'fire'));ok('…its own hard set when it has one',fired()===bfh);
-  Au.ctx.currentTime+=1;Au.kick(30,{},ball(0,0,'fire'));ok('…never for a soft touch',fired()===bf);delete Au.bank.ball_kick_hard_fire;
+  Au.ctx.currentTime+=1;Au.kick(30,{},ball(0,0,'fire'));ok('…never for a soft touch',fired()===bf);delete Au.bank.ball_kick_hard_fire;AUSND.ball_kick.balls=bl0;
   let last=null,rep=0;for(let i=0;i<60;i++){Au.ctx.currentTime+=1;Au.kick(20,{},ball(0,0));const f=fired();if(f===last)rep++;last=f;}
   ok('recorded kicks never repeat a take back to back',rep===0,rep);
   Au.ctx.currentTime+=1;const s0=srcs();Au.kick(20,{},ball(0,0));Au.kick(20,{},ball(0,0));
@@ -251,8 +255,9 @@ function suite(src,verbose){
   ok('…which the crowd can be heard building on',B.x>AUC.base+.1,B.x);
   ctx.S.phase='menu';for(let i=0;i<120;i++)Au.tick(1/60);ok('no crowd in the menus',B.g.gain.value===0,B.g.gain.value);ctx.S.phase='play';ctx.S.balls=[];}
  /* 7b. the rest of the recorded ids */
- {Au.ctx.currentTime+=5;Au.bank.ball_goal=[buf(A)];const s0=srcs();Au.goalIn(ball(55,0));
-  ok('the ball dropping into the goal plays its take, panned',srcs()===s0+1&&path2(A.made.filter(n=>n.kind==='src').pop(),Au.mg,'pan'));
+ {Au.ctx.currentTime+=5;Au.bank.ball_goal=[buf(A)];const G=AUSND.ball_goal,on=G.on,s0=srcs();Au.goalIn(ball(55,0));ok('ball_goal on:false plays nothing',on!==false||srcs()===s0,srcs()-s0);
+  G.on=true;Au.ctx.currentTime+=5;const sg=srcs();Au.goalIn(ball(55,0));G.on=on;
+  ok('the ball dropping into the goal plays its take, panned',srcs()===sg+1&&path2(A.made.filter(n=>n.kind==='src').pop(),Au.mg,'pan'));
   const s1=srcs();Au.drop(ball(0,0));ok('recorded-only sounds are silent without a file',srcs()===s1);delete Au.bank.ball_goal;}
  /* 7c. the menu music */
  {const m=Au.mx,b=buf(A,4),MU=AUMIX.music,live=()=>A.made.filter(n=>n.kind==='src'&&n.buffer===b);
@@ -456,6 +461,7 @@ function mutate(find,repl,name){
  const m=AUDIO.split(find).join(repl);if(m===AUDIO)return{name,err:'mutant is identical to the source'};
  return{name,src:m};}
 const MUTS=[
+ mutate("if(this.ctx&&AUSND.ball_goal.on!==false)this.play('ball_goal'","if(this.ctx)this.play('ball_goal'",'ball_goal plays though switched off'),
  mutate("// Keep the original synthesized ring even when Sound Lab post takes are loaded.","if(this.play('ball_post',{p,src})){this.exc=Math.min(1,this.exc+.25);return;}",'recorded post takes replace the original ring'),
  mutate('let k=Math.floor(r*(n-1));if(k>=last)k++;return k;','return Math.floor(r*n)%n;','round-robin may repeat a take'),
  mutate('return Math.max(-1,Math.min(1,_auV.x/h));}','return Math.max(-1,Math.min(1,-_auV.x/h));}','pan is mirrored'),
@@ -468,6 +474,7 @@ const MUTS=[
  mutate('if(D.gate&&o.gate!==false&&!this.vgate(D.gate,buf.duration/rt))return true;','','recorded takes skip the voice gate'),
  mutate("else if(bt&&this.has(id+'_'+bt))use=id+'_'+bt;","else if(false);",'ball-type takes are ignored'),
 mutate("if(bt&&hd&&this.has(id+'_hard_'+bt))use=id+'_hard_'+bt;","if(false);",'a ball type\'s hard set is ignored'),
+ mutate("bt=D.balls!==false&&key&&","bt=key&&",'balls:false still plays the ball type\'s take'),
  mutate('l===lo?Math.cos(u*Math.PI/2):l===hi?Math.sin(u*Math.PI/2):0','l===lo?1-u:l===hi?u:0','the bed crossfade is equal-gain'),
  mutate('clamp(C.base+this.exc+B.ten*C.tension,0,1)','clamp(C.base+this.exc,0,1)','tension never reaches the crowd'),
  mutate("react(kind,at){\r\n  if(!this.ctx||!cfg.ambience)return;","react(kind,at){\r\n  if(!this.ctx)return;",'reactions ignore the crowd switch'),

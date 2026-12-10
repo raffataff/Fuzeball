@@ -14,7 +14,7 @@ function bindPress(code){
   if(a==='music'){if(dev==='mouse')musicCycle();continue;}
   if(a==='retry'){if(dev==='mouse'&&S.trial&&typeof trialRestart==='function')trialRestart();continue;}
   if(!r)continue;
-  // kick: shots.js decides pass, shot (power), finesse pin or release of a wind-up
+  // kick: shots.js decides pass, shot (power) or finesse pin
   if(a==='kick'){shotKickEdge(r,shotKbmAxis(s));r.kickHold=true;}   // held = the boot stays out at full stretch (js/rods.js)
   // raise: the press is latched for shots.js (s.rzEdge) so a sub-frame tap still poses the pin
   else if(a==='raise'){r.raise=true;rodRaiseRelease(r);s.rzEdge=true;}   // your hand on it ends any inherited raise
@@ -232,10 +232,9 @@ function gamepadUpdate(dt){
 // order: slide, angle, shots, buttons (the stick's pull-back decides whether kick is a swing or a release)
 function padSeatUpdate(dt,gp,s,just){
  const r=(!S.freeRoam&&(S.phase==='play'||S.phase==='count'))?seatRod(s):null;
- // (the hand-off rule, a dropped rod keeps no wind-up, is shots.js shotSeatsUpdate's)
  if(!r){s.padRaise=false;s.kickW=-1;return;}
  const DZ=cfg.padDeadzone,TC=cfg.padControlMode==='total';
- // TC speed: triggers scale the slide step size, not rod speed (tcMult floored at 1); LT wins a tie, putting the charge chord on the fine step
+ // TC speed: triggers scale the slide step size, not rod speed (tcMult floored at 1); LT wins a tie
  let slideMult=1;
  if(TC){
   const trig=i=>{const b=gp.buttons[i];return b?(b.value||(b.pressed?1:0)):0;};
@@ -255,8 +254,7 @@ function padSeatUpdate(dt,gp,s,just){
  if(u&&seatSlideOK(s))slideBy(r,s,u*cfg.padSlideSens*slideMult/s.tcMult,dt);   // frozen for a beat after an auto hand-over (js/seats.js)
  else if(u&&S.asl)aslHit(r,'slideFreeze');
  // angle: absolute tilt, stick position = target angle ('ry' = right stick up/down, 'rx' = left/right); forward eases to strike, back to raised, centre = feet down
- // sd is the same signed value for shots.js: -1 fully back .. +1 fully forward
- let rs=(cfg.padAngleAxis==='rx'?gp.axes[2]:gp.axes[3])||0,sd=0;
+ let rs=(cfg.padAngleAxis==='rx'?gp.axes[2]:gp.axes[3])||0;
  // re-centre gate: a stick already forward at a switch would snap the new rod to the strike angle in one frame (the kickA0 spike, js/rods.js), so a switch disarms it (padAngleArm)
  // until it is back inside the deadzone or has crossed centre since the last poll: a flick from back to forward often skips the deadzone between two frames
  if(!s.padAngleArm&&(Math.abs(rs)<=DZ||rs*(s.padRs||0)<0))s.padAngleArm=true;
@@ -265,7 +263,6 @@ function padSeatUpdate(dt,gp,s,just){
   if(cfg.padAngleInvert)rs=-rs;
   let d=(Math.abs(rs)-DZ)/(1-DZ)*Math.sign(rs);      // 0 at deadzone edge → ±1 at full deflection
   d=clamp(-d*cfg.padAngleSens,-1,1);                 // sens scales reach; sign keeps the old push direction
-  sd=d;
   r.padAngleTarget=(d>=0?d*KICK.stickA:-d*KICK.raiseA)*r.kickDir; // +push→forward, −push→raised; ×kickDir per team
   r.padAngleOn=true;
   rodRaiseRelease(r);                                // the stick is driving the angle now — inherited raise done
@@ -277,12 +274,12 @@ function padSeatUpdate(dt,gp,s,just){
  // TC swerve: the right-stick axis not bound to angle, stored on the rod and added to side-spin on contact (physics.js)
  if(TC){r.tcSpin=tcSwerveFromAxes(gp);}
  else if(r.tcSpin)r.tcSpin=0;
- // shots: read the trigger axis and charge source into this seat's pad record; the step runs once per seat after all pads
- const P=shotsOn()?shotPadRead(s.shotPad||(s.shotPad=shotInNew()),gp,TC,sd):null;
+ // shots: read the trigger axis into this seat's pad record; the step runs once per seat after all pads
+ const P=shotsOn()?shotPadRead(s.shotPad||(s.shotPad=shotInNew()),gp,TC):null;
  if(S.asl&&P&&P.deep&&P.lt<-SHOTC.mod.fwdAt)aslHit(r,'ltLatch');   // LT relaxed past the pass depth, still read as full
- // A: kick (RT is the alternate kick only while shots are off); with a wind-up live the kick button is a second release
+ // A: kick (RT is the alternate kick only while shots are off)
  // pressed while a trigger is still on its way down it waits a moment for it (shotChordWait), so LT and A together are the forward pin, RT and A the shot; a rod switch drops a waiting press
- if(just[0]&&shotKickPress(TC)){s.kickW=0;s.kickR=r;}
+ if(just[0]){s.kickW=0;s.kickR=r;}
  if(s.kickW>=0){
   if(s.kickR!==r)s.kickW=-1;
   else if(shotChordWait(P,s.kickW))s.kickW+=dt;
@@ -296,7 +293,7 @@ function padSeatUpdate(dt,gp,s,just){
  if(just[5]||just[15])seatStep(s,1);                 // RB / d-pad →
  // raise is a hold: only write r.raise while the button is down or just released, so an idle pad never clobbers keyboard raise; LT is the alternate raise only while shots are off
  const raise=gpDown(gp,2)||(!TC&&gpDown(gp,6)&&!shotsOn());
- if(!r.padAngleOn&&!r.chgSrc){if(raise){r.raise=true;s.padRaise=true;rodRaiseRelease(r);}else if(s.padRaise){r.raise=false;s.padRaise=false;rodRaiseRelease(r);}}
+ if(!r.padAngleOn){if(raise){r.raise=true;s.padRaise=true;rodRaiseRelease(r);}else if(s.padRaise){r.raise=false;s.padRaise=false;rodRaiseRelease(r);}}
 }
 function toggleFreeRoam(){
  S.freeRoam=!S.freeRoam;
