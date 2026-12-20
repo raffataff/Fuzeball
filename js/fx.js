@@ -328,9 +328,23 @@ function fxUpdate(rdt){
   dropRing.material.opacity=.35+Math.sin(S.time*12)*.25;
   const sc=1+fb.m.position.y*.05;dropRing.scale.set(sc,sc,1);}
  else dropRing.visible=false;
- // the rail LEDs show control; the cone is the fallback
- const showInd=(S.phase==='play'||S.phase==='count'||S.phase==='pause');
- const hasRailLeds=typeof railLedsUpdate==='function'&&railLedsUpdate(showInd&&!S.photo?.hideMarks);
+ // Only a human seat lights the shaft. Keep the cone for tables without rail LEDs.
+ const showInd=(S.phase==='play'||S.phase==='count'||S.phase==='pause')&&!S.photo?.hideMarks;
+ const hasRailLeds=typeof railLedsUpdate==='function'&&railLedsUpdate(showInd);
+ for(const r of rods){
+  const seat=showInd&&seatOf(r),mat=r.sleeves.material;
+  r.sleeveHalo.visible=!!seat;
+  if(!seat){mat.emissiveIntensity=0;continue;}
+  const color=seatCol(seat),C=CONFIG.fx.rodSleeves;
+  if(r.sleeves.userData.col!==color){
+   r.sleeves.userData.col=color;
+   mat.emissive.set(color);
+   if(!mat.emissive.getHex())mat.emissive.setHex(0xffffff);
+   r.sleeveHalo.material.uniforms.tint.value.copy(mat.emissive).multiplyScalar(C.halo);
+  }
+  const {r:red,g,b}=mat.emissive;
+  mat.emissiveIntensity=C.glow/Math.max(.001,red,g,b);
+ }
  for(let i=0;i<indicators.length;i++){
   const m=indicators[i],s=showInd?S.seats[i]:null,r=s?seatRod(s):null;
   if(!r){m.visible=false;continue;}
@@ -342,25 +356,27 @@ function fxUpdate(rdt){
   m.rotation.y+=rdt*2;
  }
  pinMarkUpdate(rdt);
- bigGoalUpdate(rdt);
+ bigGoalUpdate();
  if(typeof netBallUpdate==='function')netBallUpdate(rdt);   // before the cloth: a pressing ball sets its dent this frame
  if(typeof wedgeNetUpdate==='function')wedgeNetUpdate(rdt);
 }
-// big-goal widen: goalFrames[i].scale.z is the lerped mouth multiplier per goal (1 = right/+x, S.eff[0]; 0 = left/-x, S.eff[1]); the procedural net rides it
-// a table GLB's baked frame and end-walls follow the same multiplier (frames scale about the goal line, end-walls pin the outer edge and slide the inner); arrays are empty with no such meshes
-function bigGoalUpdate(rdt){
- goalFrames[1].scale.z=lerp(goalFrames[1].scale.z,S.eff[0].big>S.time?PHY.bigGoalMult:1,Math.min(1,rdt*6));
- goalFrames[0].scale.z=lerp(goalFrames[0].scale.z,S.eff[1].big>S.time?PHY.bigGoalMult:1,Math.min(1,rdt*6));
+// Match the physics tick, including the instant a Big Goal starts or expires.
+function bigGoalUpdate(){
+ let resized=false;
  for(let gi=0;gi<2;gi++){
-  const g=goalFrames[gi],m=g.scale.z;                          // shared lerped multiplier for this goal
-  const grow=glbGoalGrow[gi];for(let k=0;k<grow.length;k++)grow[k].scale.z=m;
-  const wall=glbGoalWall[gi];
-  // Preserve each material primitive's authored inner edge at rest. Bevels
-  // can put it slightly off goalHalf; snapping every piece to goalHalf opens seams.
-  for(let k=0;k<wall.length;k++){const w=wall[k],ni=w.inner+w.sgn*F.goalHalf*(m-1),a=(w.outer-ni)/(w.outer-w.inner);
-   w.o.scale.z=a;w.o.position.z=w.outer-a*w.outer;}                 // inner edge to goalHalf*mult, outer edge pinned
+  const g=goalFrames[gi],wide=S.eff[1-gi].big>S.time,m=wide?PHY.bigGoalMult:1;
+  if(m!==g.scale.z)resized=true;
+  g.scale.z=m;
+  const front=g.userData.front;
+  front.scale.z=1/m;front.morphTargetInfluences[0]=wide?1:0;
+  const grow=glbGoalGrow[gi],wall=glbGoalWall[gi];
+  for(const {o,rest} of grow)o.scale.z=rest+(m-1);
+  for(const w of wall){
+   const shift=(w.offset||0)+w.sgn*F.goalHalf*(m-1),a=1-shift/(w.outer-w.inner);
+   w.o.scale.z=a;w.o.position.z=w.outer+((w.origin||0)-w.outer)*a;
+  }
   // net taper: counter-scale each panel's local z toward the back so the world width eases from m at the mouth to backM at the rear; only while open, +1 restore frame on settle
-  const nets=g.userData.net;if(nets&&!g.userData.wedge?.active){
+  const nets=g.userData.net;if(nets&&!g.userData.cloth){
    const active=Math.abs(m-1)>1e-4;
    if(active||g.userData.netDirty){const backM=1+(m-1)*PHY.bigGoalBack,GD=F.goalDepth;
     for(let n=0;n<nets.length;n++){const nm=nets[n],b=nm.userData.base,ar=nm.geometry.attributes.position.array;
@@ -369,14 +385,11 @@ function bigGoalUpdate(rdt){
     g.userData.netDirty=active;}
   }
  }
- if(glbGoalSplit.length){const mR=goalFrames[1].scale.z,mL=goalFrames[0].scale.z,active=Math.abs(mR-1)>1e-4||Math.abs(mL-1)>1e-4;
-  for(let s=0;s<glbGoalSplit.length;s++){const q=glbGoalSplit[s];
-   if(!active&&!q.dirty)continue;                                   // a both-goals frame mesh: each half widens by its own goal's mult
-   const b=q.base,ar=q.o.geometry.attributes.position.array;
-   for(let v=0;v<b.length;v+=3)ar[v+2]=b[v+2]*(b[v]>0?mR:mL);       // baked at identity → local z == world z
-   q.o.geometry.attributes.position.needsUpdate=true;q.dirty=active;}
+ if(typeof arenaMorphUpdate==='function')arenaMorphUpdate();
+ if(resized){
+  for(const g of goalFrames)if(g.userData.front.userData.ramp)seatGoalPosts(g.userData.front);
+  shadowDirty();
  }
- if(typeof arenaMorphUpdate==='function')arenaMorphUpdate();        // curved arena shell (baked GLB) opens via SDF re-projection
 }
 // which team the camera may favour: the team holding every human seat, -1 when ambiguous
 function camTeamSide(){

@@ -131,7 +131,7 @@ function mutate(from,to,label){
  return {broke:r.fail>base.fail};
 }
 const MUT=[
- ['if(sp<B.at*b.t.maxV||','if(','any speed blasts'],
+ ['if(sp<(S.fuze&&b.fuR===s?CONFIG.fuze.blastAt:B.at)*b.t.maxV||','if(','any speed blasts'],
  ['||-(v.x*nx+v.y*ny+v.z*nz)<B.straight*sp)return false;',')return false;','a glancing touch blasts'],
  ['if(!B.on||s===r||(!B.own&&s.team===r.team))return false;','if(!B.on||s===r)return false;','the striker\'s team blasts its own men'],
  ['if(!B.on||s===r||(!B.own&&s.team===r.team))return false;','if(!B.on||(!B.own&&s.team===r.team))return false;','the striker blasts its own rod'],
@@ -141,10 +141,10 @@ const MUT=[
  ['if(r.pinB&&r.pinB.pinMan===i)pinRelease(r,true);','','a shattered man keeps his ball'],
  ['if(typeof spawnFracture===\'function\')spawnFracture(r,i);','','no shatter'],
  ['if(b.bstR&&manBlast(b,r,i,nx,ny,nz))continue;   // a top-speed','if(false)continue;   // a top-speed','the foot box never blasts'],
- ['    b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;   // the boosted striker it leaves (manBlast)','    ','the foot never stamps'],
- ['    b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;   // the boosted striker it leaves (manBlast)','    b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:b.bstR;','a later touch keeps the stamp'],
- ['    b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;   // the boosted striker it leaves (manBlast)','    b.bstR=!trapping&&S.eff[r.team].boost>S.time?r:null;','any boosted touch stamps'],
- ['   b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;\n','   \n','the leg never stamps'],
+ ['    b.bstR=!trapping&&boostLive(r)?r:null;   // the boosted striker it leaves (manBlast)','    ','the foot never stamps'],
+ ['    b.bstR=!trapping&&boostLive(r)?r:null;   // the boosted striker it leaves (manBlast)','    b.bstR=!trapping&&boostLive(r)?r:b.bstR;','a later touch keeps the stamp'],
+ ['    b.bstR=!trapping&&boostLive(r)?r:null;   // the boosted striker it leaves (manBlast)','    b.bstR=!trapping&&(S.eff[r.team].boost>S.time||(!!S.fuze&&fuzeArmed(r)))?r:null;','any boosted touch stamps'],
+ ['   b.bstR=!trapping&&boostLive(r)?r:null;\n','   \n','the leg never stamps'],
  ['  if(b.bstR&&manBlast(b,r,i,nx,ny,nz))continue;\n','\n','the leg never blasts'],
 ];
 let survived=0;

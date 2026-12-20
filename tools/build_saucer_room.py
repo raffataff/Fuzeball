@@ -37,7 +37,7 @@ def arg(n, d): return type(d)(argv[argv.index(n) + 1]) if n in argv else d
 TEX  = arg('--tex', 2048)
 SEED = arg('--seed', 8)
 ROOT  = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-BUILD = os.path.join(ROOT, 'tools', 'build', 'saucer')
+BUILD = arg('--build', os.path.join(ROOT, 'tools', 'build', 'saucer'))
 os.makedirs(BUILD, exist_ok=True)
 GLB = os.path.join(BUILD, 'fuzeball_room_saucer.raw.glb')
 JUKE_SRC = os.path.join(ROOT, 'tools', 'build', 'saucer', 'saucer_jukebox.blend')   # the modelled jukebox (object 'jukebox'); if lost, import it from the shipped GLB (ktx2-decode.mjs)
@@ -514,15 +514,21 @@ def dais_textures(N):
 def glass_texture(W, H):
     xx = (np.arange(W) + .5) / W; yy = (np.arange(H) + .5) / H
     X, Y = np.meshgrid(xx, yy)
-    edge = np.minimum(np.minimum(X, 1 - X) * 1.6, np.minimum(Y, 1 - Y) * 3.2)
-    dirt = np.exp(-edge * 7.0) * (0.45 + 0.4 * tfbm(H, W, 6, 12, SEED + 31, 4))
+    # Clear sightline through the centre; contamination gathers against the
+    # seals instead of washing the entire panorama with repeated diagonal bands.
+    edge = np.minimum(np.minimum(X, 1 - X) * 1.7, np.minimum(Y, 1 - Y) * 2.15)
+    grime = tfbm(H, W, 7, 14, SEED + 31, 4)
+    dirt = np.exp(-edge * 10.5) * (0.44 + 0.49 * grime)
     streak = np.zeros_like(X)
-    for c, w, a in ((0.22, 0.035, 0.30), (0.30, 0.012, 0.18), (0.72, 0.05, 0.2)):
-        d = (X + Y * 0.55) - (c + 0.55 * 0.5)
-        streak = np.maximum(streak, a * np.exp(-(d / w) ** 2))
-    smear = sstep(0.55, 0.8, tfbm(H, W, 3, 14, SEED + 32, 4)) * 0.18
-    a = np.clip(0.06 + 0.30 * dirt + 0.26 * streak + smear * 0.6, 0, 0.6)
-    rgb = np.stack([0.55 + 0.4 * streak, 0.68 + 0.3 * streak, 0.72 + 0.26 * streak], -1) * (1 - 0.7 * dirt[..., None])
+    for c, w, k, y0 in ((0.17, 0.024, 0.10, 0.86), (0.44, 0.015, 0.07, 0.13), (0.92, 0.026, 0.12, 0.80)):
+        dx = X - c - (Y - y0) * 0.09
+        streak = np.maximum(streak, k * np.exp(-(dx / w) ** 2 - ((Y - y0) / 0.19) ** 2))
+    # Broken, muted reflection at the frame rather than an opaque painted stripe.
+    grazing = 0.052 * np.exp(-((Y - (0.065 + X * 0.046)) / 0.030) ** 2)
+    grazing *= sstep(0.07, 0.27, X) * (1.0 - sstep(0.61, 0.92, X)) * (0.50 + 0.50 * grime)
+    a = np.clip(0.033 + 0.24 * dirt + streak + grazing, 0, 0.40)
+    rgb = np.stack([0.59 + 0.34 * grime, 0.72 + 0.26 * grime, 0.80 + 0.18 * grime], -1)
+    rgb *= 1.0 - 0.58 * dirt[..., None]
     return np.clip(rgb, 0, 1), a
 
 def gblur(a, s):
@@ -1011,6 +1017,24 @@ arc_prism('teal', -165, -15, r_in(HEAD) - 5.0, r_in(HEAD + 4) + 1.0, HEAD, HEAD 
 arc_prism('brass', -165, -15, r_in(HEAD) - 5.4, r_in(HEAD) - 4.9, HEAD - 1.4, HEAD + 0.1, 3.0)
 for c, sl in PANES: arc_prism('brass', c - 7.5, c + 7.5, r_in(sl) - 4.2, r_in(sl) + 0.4, sl - 1.4, sl + 0.3, 3.0)
 
+# Pre-compressed glazing seals and stamped sill rails. The glass, clear opening,
+# and solar-spill apertures stay in their original positions.
+for c, sl in PANES:
+    a, b = c - 5.83, c + 5.83
+    for th in (a, b):
+        y = (sl + HEAD) / 2
+        put('rubber', at_wall(th, y, 0.22) @ rotx(lean_deg),
+            p_box(1.15, 1.10, HEAD - sl - 0.30))
+        # A lower corner clamp marks each replaceable seal.
+        M = at_wall(th, sl + 2.2, 0.84) @ rotx(lean_deg)
+        put('steel', M, p_box(2.25, 0.90, 2.6, 0.18))
+        put('dark', M @ loc(0, -0.53, 0) @ rotx(90), p_cyl(0.31, 0.19, 6))
+    # The dark return gives the lower sill actual depth against the brass wear edge.
+    arc_prism('dark', a, b, r_in(sl) - 4.42, r_in(sl) - 4.14,
+              sl - 2.75, sl - 1.22, 2.8, ends=False)
+    arc_prism('rubber', a, b, r_in(HEAD) - 0.75, r_in(HEAD) + 0.20,
+              HEAD - 0.66, HEAD + 0.12, 2.8, ends=False)
+
 sec('portholes')
 # ---- portholes: a liner, a flange, a ring of bolts ----------------------------------------------
 for th in PORTHOLES:
@@ -1031,17 +1055,12 @@ put('steel', Mh @ loc(0, -2.5, 131), p_rbox(85, 7, 10, 1.3, 1))
 put('dark', Mh @ loc(0, -3.2, 1.5), p_rbox(90, 9, 3.4, 0.8, 1))
 put('teal', Mh @ loc(0, 0.2, 62), p_rbox(66, 4.0, 118, 1.6, 2))
 for hz, hh in ((30, 40), (88, 36)): put('teal', Mh @ loc(0, -2.0, hz), p_rbox(52, 1.2, hh, 0.6, 1)); put('steel', Mh @ loc(0, -2.7, hz + hh / 2 - 0.4), p_box(52, 0.4, 0.6, 0.1)); put('steel', Mh @ loc(0, -2.7, hz - hh / 2 + 0.4), p_box(52, 0.4, 0.6, 0.1))
-Mw = Mh @ loc(0, -3.2, 52) @ rotx(90)
-put('brass', Mw, p_torus(11.5, 1.3, 24, 6)); put('brass', Mw, p_cyl(3.6, 5.0, 12, cz=0.6))
-for a in (0, 60, 120):
-    put('brass', Mw @ rotz(a), p_box(23, 1.5, 1.5))
-    for sg in (-1, 1): put('brass', Mw @ rotz(a) @ loc(sg * 11.7, 0, 0), p_sphere(1.5, 6, 4))
-Mp = Mh @ loc(0, -2.7, 91) @ rotx(90)
-put('brass', Mp, p_torus(9.0, 1.2, 20, 6)); put('dark', Mp @ loc(0, 0, 0.3), p_cyl(9.0, 0.8, 20)); put('tealglow', Mp @ loc(3.4, -0.2, 0.8), p_cyl(1.0, 0.3, 8))
+hatch_module = os.path.join(ROOT, 'tools', 'saucer_hatch_polish.py')
+with open(hatch_module, encoding='utf-8') as src:
+    exec(compile(src.read(), hatch_module, 'exec'), globals())
 for hz in (22, 56, 92):
     put('steel', Mh @ loc(-34.6, -4.6, hz), p_cyl(2.1, 10, 10)); put('steel', Mh @ loc(-30.0, -3.3, hz), p_box(9.5, 0.8, 8.0, 0.2))
     for dx in (-33, -27): put('steel', Mh @ loc(dx, -3.8, hz + 2.6), p_sphere(0.8, 6, 4)); put('steel', Mh @ loc(dx, -3.8, hz - 2.6), p_sphere(0.8, 6, 4))
-for hz in (24, 54, 84, 110): put('steel', Mh @ loc(30.4, -4.2, hz) @ roty(90), p_cyl(1.3, 7.0, 8)); put('brass', Mh @ loc(34.4, -4.2, hz) @ roty(90), p_cyl(1.9, 1.0, 8))
 Mq = Mh @ loc(20, -2.5, 118) @ rotx(0)
 put('gold', Mq, p_box(17, 0.5, 5.6, 0.2)); stroke_tubes('H-1', Mq @ loc(-5.6, -0.6, -2.0), 3.6, 0.8, 0.28, 'dark', 4)
 put('dark', Mh @ loc(0, -2.0, 142), p_rbox(30, 4.0, 9, 0.9, 1))
@@ -1197,10 +1216,18 @@ arc_sweep('brass', B0 - 1.2, B1 + 1.2, [(CT0 - 0.35, BT - 3.1), (CT0, BT - 3.1),
 for rr in (BF + 5.5, BF + 12.5, BF + 19.5): arc_prism('dark', B0 - 1.1, B1 + 1.1, rr - 0.1, rr + 0.1, BT - 0.02, BT + 0.05, 2.5, ends=False)
 tube_arc('tealglow', BF - 3.0, B0 + 3, B1 - 3, BT - 5.2, 0.4, 5)
 for th in np.arange(B0 + 4, B1 - 3, 8.0): LAMPS.append((polar(BF - 10.0, float(th), BT - 8.0), 0x4fe8cc, 420))      # the strip washes the front panels
-tube_arc('brass', BF - 8.0, B0 + 2, B1 - 2, FL + 12, 1.5, 8)
-for th in np.arange(B0 + 4, B1 - 3, 12.0):
-    put('brass', at_polar(float(th), BF - 8.0, FL + 6), p_cyl(1.0, 12, 8))
-    put('brass', at_polar(float(th), BF - 4.5, FL + 11), p_box(0.8, 7, 0.8))
+# Worn brass in two serviced lengths, with deck clearance and wall-mounted stanchions.
+RAIL_R, RAIL_Y = BF - 9.4, FL + 13.5
+for lo, hi in ((B0 + 2.7, -135.1), (-134.9, B1 - 2.7)):
+    tube_arc('brass', RAIL_R, lo, hi, RAIL_Y, 1.65, 8)
+for th in (B0 + 2.7, -135, B1 - 2.7):
+    M = at_polar(th, RAIL_R, RAIL_Y)
+    put('steel', M @ roty(90), p_cyl(1.83, 2.2, 10))
+for th in (-164, -153, -141, -129, -117, -106):
+    M = at_polar(th, RAIL_R, RAIL_Y)
+    put('brass', M @ roty(90), p_cyl(2.12, 1.8, 10))
+    put('steel', M @ loc(0, 5.1, -1.9) @ rotx(18), p_box(2.0, 8.9, 2.5, 0.34))
+    put('dark', M @ loc(0, 8.4, -2.9), p_box(4.6, 1.6, 5.4, 0.43))
 
 # the neon sign: a framed board, tubes just off it, a halo that spills onto the panels
 sec('sign')
@@ -1238,19 +1265,42 @@ for th, y, width, height, reg in ((48, 83, 25, 25, 'challenge'), (82, 84, 24, 24
 sec('bar top')
 def bar_at(th, off, yaw=None): return at_polar(th, BF + off, BT, th + 180 if yaw is None else yaw)
 Mt = bar_at(-127, 12.0)
-put('steel', Mt, p_rbox(32, 15, 1.4, 0.6, 1, cz=0.7)); put('dark', Mt @ loc(0, 0, 1.45), p_box(28, 11, 0.2, 0))
+# Recessed spill well, shallow casing and inset stainless grating.
+put('dark', Mt, p_box(33.8, 16.8, 0.82, 0.30, cz=0.41))
+for dx in (-16.0, 16.0):
+    put('steel', Mt @ loc(dx, 0, 0), p_box(1.25, 15.9, 1.55, 0.23, cz=0.775))
+for dy in (-7.4, 7.4):
+    put('steel', Mt @ loc(0, dy, 0), p_box(30.7, 1.25, 1.55, 0.23, cz=0.775))
+for k in range(-8, 9):
+    put('steel', Mt @ loc(k * 1.68, -0.25, 0), p_box(0.48, 11.6, 0.34, 0, cz=0.99))
 put('steel', Mt @ loc(0, 3.5, 0), p_cyl(3.2, 2.0, 12, cz=2.4)); put('steel', Mt @ loc(0, 3.5, 0), p_cyl(1.9, 17, 12, cz=11.5))
 put('steel', Mt @ loc(0, 3.5, 0), p_rbox(20, 5.4, 4.4, 1.3, 1, cz=21.0))
 for dx, hm in ((-6.5, 'red'), (0, 'seatteal'), (6.5, 'mustard')):
     put('steel', Mt @ loc(dx, 0.4, 0), p_tube([Vector((0, 0.7, 21.0)), Vector((0, -1.4, 19.6)), Vector((0, -1.6, 17.6))], 0.55, 6, True, 3))
     put(hm, Mt @ loc(dx, 3.5, 23.2) @ rotx(-10), p_cyl(0.85, 9.0, 8, cz=4.5)); put(hm, Mt @ loc(dx, 3.0, 32.6), p_sphere(1.5, 8, 5))
-for th, off, kind, tint, drink, level, label, accent in (
-        (-120.2, 23.0, 'wine', 'green', 'wine', 0.8, 'vinyl', 'red'),
-        (-118.9, 15.5, 'beer', 'amber', 'liquor', 0.9, 'caution', 'red'),
-        (-117.0, 21.5, 'liquor', 'amber', 'liquor', 0.55, 'vinyl', 'dark'),
-        (-114.9, 15.0, 'liquor', 'clear', 'drinkT', 0.7, 'vinyl', 'teal'),
-        (-113.1, 22.5, 'wine', 'amber', 'liquor', 0.35, 'teal', 'caution')):
-    bottle(bar_at(th, off) @ rotz(float(SRNG.uniform(-20, 20))), kind, tint, drink, level, label, accent)
+# Two purposeful groups: back-stock in a captive speed rail, house bottles on a raised display.
+def bottle_rack(th, off, w, d, rise, lip):
+    M = bar_at(th, off)
+    put('wood', M, p_box(w, d, rise, 0.4, cz=rise / 2))
+    put('rubber', M, p_box(w - 1.25, d - 1.25, 0.30, 0.11, cz=rise + 0.15))
+    for sign in (-1, 1):
+        put('steel', M @ loc(sign * (w / 2 - 0.5), 0, rise), p_box(0.9, d, lip - 0.5, 0.21, cz=(lip - 0.5) / 2))
+    put('dark', M @ loc(0, -d / 2 + 0.43, rise), p_box(w - 1.8, 0.8, lip, 0.15, cz=lip / 2))
+    put('brass', M @ loc(0, d / 2 - 0.5, rise), p_box(w - 1.8, 0.95, 1.4, 0.22, cz=0.7))
+    return M @ loc(0, 0, rise + 0.3)
+
+MS = bottle_rack(-116, 17.2, 29, 14.3, 0.95, 4.2)
+MD = bottle_rack(-142, 17.2, 25.6, 14.3, 3.25, 2.5)
+for M, dx, dy, kind, tint, drink, level, label, accent in (
+        (MD, -5.1, -1.2, 'wine', 'green', 'wine', 0.8, 'vinyl', 'red'),
+        (MS, -9.0, -0.6, 'beer', 'amber', 'liquor', 0.9, 'caution', 'red'),
+        (MS, 0.2, 0.3, 'liquor', 'amber', 'liquor', 0.55, 'vinyl', 'dark'),
+        (MS, 9.5, -0.2, 'liquor', 'clear', 'drinkT', 0.7, 'vinyl', 'teal'),
+        (MD, 5.3, 0.4, 'wine', 'amber', 'liquor', 0.35, 'teal', 'caution')):
+    bottle(M @ loc(dx, dy, 0) @ rotz(float(SRNG.uniform(-20, 20))), kind, tint, drink, level, label, accent)
+# Local tungsten bounce from the bar side of the bay: baked, not runtime lights.
+for th in (-153, -136, -118):
+    LAMPS.append((polar(BF + 6, th, BT + 29.0), 0xffba76, 235))
 Mg = bar_at(-152, 12.0)
 put('steel', Mg, p_rbox(30, 18, 1.2, 0.5, 1, cz=0.6)); put('dark', Mg @ loc(0, 0, 1.25), p_box(26, 14, 0.2, 0))
 glass(Mg @ loc(-10, -3.4, 1.35), 'rocks', upside_down=True)            # clean glasses drying upside down on the mat
@@ -1398,17 +1448,14 @@ for lx, lz in LEGS:
 
 sec('lounge')
 # ---- the lounge under the window bay, and what a venue accumulates ------------------------------------------------
+lounge_module = os.path.join(ROOT, 'tools', 'saucer_lounge_polish.py')
+with open(lounge_module, encoding='utf-8') as src:
+    exec(compile(src.read(), lounge_module, 'exec'), globals())
 def ctable(th, r, top=74.0, drinks=()):
     """A high-top bistro table with a cast base, a worn wooden top in a brass band and what is left of two drinks.
     The column runs up into a flared neck and a mounting plate screwed to the underside of the top (no gap)."""
     M = at_polar(th, r, FL, th)
-    put('steel', M, p_lathe([[(14.5, 0.0), (14.9, 0.6), (14.9, 1.3), (13.0, 2.2), (8.0, 3.8), (3.6, 7.4), (2.9, 10.5)]], 16))
-    put('steel', M, p_cyl(2.3, top - 15.0, 16, cz=9.0 + (top - 15.0) / 2, caps=False)); put('steel', M, p_cyl(3.2, 1.8, 16, cz=top * 0.45))
-    put('steel', M, p_lathe([[(2.3, top - 6.5), (2.6, top - 5.2), (3.6, top - 4.2), (4.6, top - 3.7)]], 16))      # flared neck into the plate
-    put('steel', M, p_cyl(7.0, 1.1, 20, cz=top - 3.15))                                                         # plate: top - 3.7 .. top - 2.6, flush with the top
-    for k in range(4): put('dark', M @ rotz(45 + 90 * k) @ loc(5.6, 0, top - 3.75), p_cyl(0.45, 0.3, 6))           # its screws
-    put('wood', M, p_lathe([[(0, top - 2.6), (18.9, top - 2.6), (20.0, top - 1.8), (20.2, top - 0.6), (19.6, top), (0, top)]], 32))
-    put('brass', M, p_lathe([[(20.3, top - 1.9), (20.55, top - 1.7), (20.55, top - 0.5), (20.3, top - 0.3)]], 32))
+    polish_saucer_lounge_table(M, top)
     for dx, dy, fn in drinks:
         put('vinyl', M @ loc(dx, dy, top + 0.15), p_cyl(4.1, 0.3, 24)); fn(M @ loc(dx, dy, top + 0.3) @ rotz(float(SRNG.uniform(0, 360))))
     for dx in (-1.2, 1.2): put('steel', M @ loc(dx, 9.5, top + 1.9), p_cyl(0.85, 3.8, 12)); put('dark', M @ loc(dx, 9.5, top + 3.9), p_cyl(0.9, 0.5, 12))
@@ -1938,7 +1985,24 @@ def bake_floor_light(bvh, rays):
         mat = obj.data.materials[0]
         im = new_img(mat.name + '_spill', size, size)
         light = np.stack([gblur(channel, 0.65) for channel in light.transpose(2, 0, 1)], -1)
-        np_img(im, display_rgb(linear_rgb(base) * np.maximum(0, light) * (1 - 0.45 * contact[..., None])))
+        direct_spill = linear_rgb(base) * np.maximum(0, light)
+        spill = direct_spill * (1 - 0.45 * contact[..., None])
+        if obj is deck:
+            # Local diffuse-bounce proxy, not a second light or a scene-wide
+            # ambient lift. Collect nearby wall/bay, jukebox and bar spill in
+            # material-tinted linear space, then soften only the penumbra.
+            # Pad outside the annular atlas so opposite edges cannot bleed.
+            sigma = 6.5 * size / 512
+            pad = max(1, math.ceil(4 * sigma))
+            def spread(channel):
+                return gblur(np.pad(channel, pad, mode='constant'), sigma)[pad:-pad, pad:-pad]
+            broad = np.stack([spread(c) for c in direct_spill.transpose(2, 0, 1)], -1)
+            bounce = np.clip(broad - 0.78 * direct_spill, 0, 0.24)
+            contact_gate = 1 - sstep(0.08, 0.31, contact)
+            dais_gate = sstep(DAIS_R + 2, DAIS_R + 14, radius)
+            weight = 0.29 * contact_gate * dais_gate * on_floor
+            spill += weight[..., None] * bounce
+        np_img(im, display_rgb(spill))
         add_emission_map(mat, im)
         print('saucer: %s baked contact AO and spill at %dx%d' % (mat.name, size, size))
 

@@ -105,10 +105,12 @@ function clearRodAI(r){
  if(r.hold)r.hold.on=false;                 // …and any L2 grip: the AI drives this rod now
  r.evadeHold=0;r.evadeSpent=false;r.evadeDir=0;
  r.aiMan=-1;
-
  r.laneDir=0;
  r.passTo=null;r.aimEv=null;
  r.catSw=false;r.catAim=null;r.catSv=0;r.catHold=0;
+ // a leg the AI left forward (the receive pose, a fetch, a lift) comes down guarded like the player's own forward pin, not back through a ball under it
+ const W=SHOT.pin&&SHOT.pin.fwd;
+ if(W&&r.kickT<0&&r.angle*r.kickDir>W.outA)r.fwdOut=true;
 }
 // the player has taken the raise themselves (button, stick or kick): the inherited latch is done
 function rodRaiseRelease(r){if(r)r.raiseKeep=false;}

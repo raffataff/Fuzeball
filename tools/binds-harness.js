@@ -100,8 +100,8 @@ function run(srcShots,srcBinds){
  const seen={};
  for(const b of B.list)for(const c of B.def[b.act]){const k=b.grp+'|'+c;ok(!seen[k],'default '+c+' does ONE thing in '+b.grp+' (also '+seen[k]+')');seen[k]=b.act;}
  // what the owner asked for, pinned so a tidy-up can't quietly undo it
- ok(B.def.power[0]==='ShiftRight','POWER defaults to Right Shift');
- ok(B.def.finesse[0]==='ControlRight','FINESSE defaults to Right Ctrl');
+ ok(B.def.power[0]==='KeyE','POWER defaults to E');
+ ok(B.def.finesse[0]==='KeyQ','FINESSE defaults to Q');
  ok(B.def.rodPrev.indexOf('KeyA')>=0&&B.def.rodNext.indexOf('KeyD')>=0,'A / D switch rods');
  ok(B.def.raise.indexOf('ShiftRight')<0,'Right Shift is no longer raise');
  ok(B.def.finesse.indexOf('AltRight')<0,'finesse is not on Right Alt (Alt+Space is the Windows window menu)');

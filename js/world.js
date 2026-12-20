@@ -8,9 +8,8 @@ let fieldMesh,pitchShadowCaster,fieldTexCache={},wallMat,ledMat,goalFrames=[],go
 const fxLightPool=[];   // resident spare PointLights; effect glows borrow from here so the scene's light count never changes
 // the procedural led material from buildTable; disposeTableSkin falls back to it. Never disposed
 let primLedMat=null;
-// big-goal GLB hookup per goal [left, right]: frame meshes scaled about z=0, end-wall meshes slid open
-let glbGoalGrow=[[],[]],glbGoalWall=[[],[]],glbGoalSplit=[];
-// glbGoalSplit: one frame mesh spanning both goals, morphed per vertex
+// Per goal [left, right]: the cavity spans the mouth, the end walls pin their outer edges.
+let glbGoalGrow=[[],[]],glbGoalWall=[[],[]];
 let rods=[],indicators=[],dropRing,pinRings=[];   // indicators: one held-rod marker per seat, pinRings one pinned-ball ring per seat (fx.js drives them)
 let rodCustomMats=[]; // {mat, team, isGlow} — rod GLB materials detached from teamMat/teamGlow via cloneWithMaps
 let rodsDressedFor=null; // rod-set key the rods currently wear (reskinRods skips a no-op switch)
@@ -430,6 +429,96 @@ function updateBallReflect(){
  lead.m.visible=vis;renderer.shadowMap.autoUpdate=sa;renderer.shadowMap.needsUpdate=sn;
 }
 
+// Round sections meet on the inside mitre. The exposed quarter of each joint is spherical.
+function goalFrameGeometry(){
+ const H=F.goalH,W=F.goalHalf,R=PHY.postRad,N=48,L=2*(H+W);
+ const pos=[],normal=[],uv=[],open=[],feet=[],groups=[[],[],[],[]];
+ for(const s of [-1,1]){
+  let prev;
+  // The ring travels up one upright and returns along half the bar. UVs follow the full arch.
+  function ring(d,mat,turn=0,groove=0,stripe=false){
+   const start=pos.length/3,bar=turn===1,a=turn*Math.PI/2;
+   if(d<=1.01)feet.push({start,d});
+   for(let k=0;k<=N;k++){
+    const t=(k/N-.5)*2*Math.PI,x=-Math.cos(t),out=Math.sin(t),r=R*(1-groove);
+    let y=bar?H+r*out:d,z=bar?W-(d-H):W+r*out;
+    if(d===H){
+     const q=r*out;
+     y=H+(q<0?q:q*Math.sin(a));z=W+(q<0?q:q*Math.cos(a));
+    }
+    pos.push(x*r,y,s*z);normal.push(x,out*Math.sin(a),s*out*Math.cos(a));
+    uv.push(s<0?d/L:1-d/L,k/N-.5);
+    // Translate whole posts and fittings, stretching only the plain centre of the crossbar.
+    open.push(0,0,s*(d===H+W?0:W*(PHY.bigGoalMult-1)));
+    if(!k||prev===undefined)continue;
+    const channel=stripe&&Math.abs(k-.5-N/2)<1;
+    const idx=groups[channel?3:mat],p=prev+k-1,q=start+k-1;
+    const face=(i,j,l)=>s>0?idx.push(i,l,j):idx.push(i,j,l);
+    if(d===H&&turn>0){
+     if(k<=N/2)continue;
+     if(k!==N/2+1)face(p,q,p+1);
+     if(k!==N)face(q,q+1,p+1);
+    }else{face(p,q,p+1);face(q,q+1,p+1);}
+   }
+   prev=start;
+  }
+  // Turned ferrules, enamel sockets and flush inlay. Recess the parting lines inside the contact radius.
+  ring(0,1);ring(.22,1);ring(.28,2,0,.035);ring(.66,2);ring(.78,3);ring(.93,1);
+  ring(.97,2,0,.03);ring(1.01,1);
+  ring(H-1.55,0,0,0,true);ring(H-1.5,2,0,.03);ring(H-1.38,1);ring(H-1.26,3);
+  ring(H-.86,2);ring(H-.80,2,0,.035);ring(H-.74,1);ring(H,1);
+  for(let j=1;j<=12;j++)ring(H,1,j/12);
+  ring(H+.74,1,1);ring(H+.80,2,1,.035);ring(H+.86,2,1);ring(H+1.26,2,1);
+  ring(H+1.38,3,1);ring(H+1.5,1,1);ring(H+1.55,2,1,.03);ring(H+1.6,1,1);
+  ring(H+W,0,1,0,true);
+ }
+ const geo=new THREE.BufferGeometry(),attr=(a,n)=>new THREE.Float32BufferAttribute(a,n);
+ geo.setAttribute('position',attr(pos,3));geo.setAttribute('normal',attr(normal,3));geo.setAttribute('uv',attr(uv,2));
+ geo.morphTargetsRelative=true;geo.morphAttributes.position=[attr(open,3)];
+ let offset=0;groups.forEach((g,i)=>{geo.addGroup(offset,g.length,i);offset+=g.length;});
+ geo.userData.feet=feet;geo.userData.segments=N;
+ geo.setIndex(groups.flat());return geo;
+}
+
+// Trace each socket around the actual bowl fillet. Keep the collar visible above the slope.
+function seatGoalPosts(front){
+ const ramp=front.userData.ramp,geo=front.geometry,pos=geo.attributes.position;
+ const ray=new THREE.Raycaster(),sx=Math.sign(front.parent.position.x),{feet,segments}=geo.userData;
+ ray.ray.direction.set(0,-1,0);
+ let floor;
+ for(const {start,d} of feet){
+  if(d===0)floor=[];
+  for(let k=0;k<=segments;k++){
+   const i=start+k;
+   if(d===0&&ramp){
+    const dz=Math.sign(pos.getZ(i))*F.goalHalf*(front.parent.scale.z-1);
+    ray.ray.origin.set(sx*(F.L/2+pos.getX(i)),F.goalH,sx*(pos.getZ(i)+dz));
+    floor[k]=ray.intersectObject(ramp,false)[0]?.point.y||0;
+   }
+   pos.setY(i,d+(floor[k]||0));
+  }
+ }
+ pos.needsUpdate=true;
+}
+
+function goalFrameMaterials(){
+ const make=(metalness,roughness)=>new THREE.MeshStandardMaterial({metalness,roughness});
+ const finish=[make(.28,.29),make(.74,.25),make(.42,.33),make(.32,.23)];
+ finish.sleeve=finish[0];return finish;
+}
+
+function selectGoalFrame(front,style,skin){
+ const m=front.material,[sleeve,metal,enamel,inlay,light]=style;
+ const ramp=skin?.children[0]?.userData.goalRamp||null;
+ if(front.userData.ramp!==ramp){
+  front.userData.ramp=ramp;
+  seatGoalPosts(front);
+ }
+ m[0]=skin?.userData.frameFinish||m.sleeve;
+ m.sleeve.color.setHex(sleeve);m[1].color.setHex(metal);m[2].color.setHex(enamel);
+ m[3].color.setHex(inlay);m[3].emissive.setHex(inlay);m[3].emissiveIntensity=light;
+}
+
 function buildTable(){
  // primitive table lives in primTable so a loaded GLB table can hide it wholesale (see models.js)
  primTable=new THREE.Group();scene.add(primTable);tableGroups.classic=primTable;
@@ -453,23 +542,21 @@ function buildTable(){
  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(s=>{const l=new THREE.Mesh(legG,wallMat);l.position.set(s[0]*(F.L/2-2),-27,s[1]*(F.W/2-2));primTable.add(l);});
  const swG=new THREE.BoxGeometry(F.L+10,F.wallH+2,3);
  [-1,1].forEach(s=>{const w=new THREE.Mesh(swG,wallMat);w.position.set(0,(F.wallH+2)/2-1,s*(F.W/2+1.5));w.castShadow=true;w.receiveShadow=true;primTable.add(w);});
- const segW=(F.W-2*F.goalHalf)/2;
+ const edge=F.goalHalf+PHY.postRad,segW=F.W/2-edge;
  const ewG=new THREE.BoxGeometry(3,F.wallH+2,segW);
- [-1,1].forEach(sx=>{[-1,1].forEach(sz=>{const w=new THREE.Mesh(ewG,wallMat);
-  w.position.set(sx*(F.L/2+1.5),(F.wallH+2)/2-1,sz*(F.goalHalf+segW/2));w.castShadow=true;primTable.add(w);});});
+ [-1,1].forEach((sx,gi)=>{[-1,1].forEach(sz=>{
+  const w=new THREE.Mesh(ewG,wallMat);w.position.set(sx*(F.L/2+1.5),(F.wallH+2)/2-1,sz*(edge+segW/2));
+  w.castShadow=true;primTable.add(w);
+  glbGoalWall[gi].push({o:w,inner:sz*edge,outer:sz*F.W/2,sgn:sz,origin:w.position.z});
+ });});
  ledMat=primLedMat=new THREE.MeshStandardMaterial({color:0x81f1ff,emissive:0x81f1ff,emissiveIntensity:1.1,roughness:.4});
- // --- goal cages: round posts, crossbar, back frame, diamond-mesh net, on the goal line x=±L/2 ---
- const netTex=makeNetTex();
+ const netTex=makeNetTex(),finish=goalFrameMaterials();
  [-1,1].forEach((sx,i)=>{
-  const g=new THREE.Group();g.position.set(sx*(F.L/2),0,0);   // group sits ON the goal line; net extends outward
-  const GH=F.goalH,GHW=F.goalHalf,GD=F.goalDepth,PR=.6;
-  const frameM=new THREE.MeshStandardMaterial({color:0xf9fbff,emissive:0xe8edff,emissiveIntensity:.25,roughness:.35,metalness:.65});
-  // front posts and crossbar get their own sub-group so a table GLB's 'goal_frame' can replace them (applyTable hides g.userData.front)
-  const gf=new THREE.Group();g.add(gf);g.userData.front=gf;
-  const postG=new THREE.CylinderGeometry(PR,PR,GH,16);         // front uprights, on the goal line
-  [-1,1].forEach(sz=>{const p=new THREE.Mesh(postG,frameM);p.position.set(0,GH/2,sz*GHW);p.castShadow=true;gf.add(p);});
-  const bar=new THREE.Mesh(new THREE.CylinderGeometry(PR,PR,GHW*2,16),frameM);   // crossbar (along z)
-  bar.rotation.x=Math.PI/2;bar.position.set(0,GH,0);bar.castShadow=true;gf.add(bar);
+  const g=new THREE.Group();g.position.x=sx*F.L/2;
+  const GH=F.goalH,GHW=F.goalHalf,GD=F.goalDepth;
+  const front=new THREE.Mesh(goalFrameGeometry(),finish);
+  front.name='goal_mouth';front.rotation.y=sx<0?Math.PI:0;front.castShadow=front.receiveShadow=true;
+  g.add(front);g.userData.front=front;
   // net: one team-tinted material per goal (applyColors); the roof is a solid collider (goalFrameCollide)
   const netM=new THREE.MeshStandardMaterial({color:kitLin(i?cfg.blueColor:cfg.redColor),map:netTex,transparent:true,opacity:.85,roughness:.9,side:THREE.DoubleSide,depthWrite:false});
   vfxNetPatch(netM);   // the goal ripple + glow ride this material's shader (js/vfx.js)
@@ -709,6 +796,113 @@ function makePlayer(team){
   return g;
 }
 
+// --- held-rod sleeves: one instanced draw per pivot, shared profile ---
+let sleeveGeometry=null,sleeveHaloMat=null,sleeveHaloGeo=null;
+function buildSleeveGeometry(){
+ const C=CONFIG.fx.rodSleeves;
+ // Half profile, from the centre of the diffuser out to the machined lip: radius, distance, finish, emission.
+ const half=[
+  [1,0,C.glass,.8],[1,.30,C.glass,.8],[1,.342,C.glass,.42],[1,.364,C.glass,1],
+  [.98,.374,C.trim,0],[1.07,.382,C.trim,0],[1.07,.403,C.trim,0],
+  [1.065,.41,C.steel,0],[1.065,.426,C.steel,0],[1.04,.434,C.trim,0],
+  [1.04,.464,C.trim,0],[1,.478,C.steel,0],[.86,.5,C.steel,0],[.68,.5,C.trim,0]
+ ];
+ const profile=half.slice(1).reverse().map(([r,y,c,e])=>[r,-y,c,e]).concat(half);
+ const geo=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r*C.radius,y)),C.segments);
+ const uv=geo.attributes.uv,colors=[],col=new THREE.Color();
+ for(let i=0;i<uv.count;i++){
+  const [,,finish,light]=profile[i%profile.length];
+  col.setHex(finish);colors.push(col.r,col.g,col.b);
+  uv.setY(i,light);
+ }
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ return geo;
+}
+
+// Keep a narrow highlight for dark kits without washing out the seat colour.
+function sleeveShader(sh){
+ sh.fragmentShader=shRep(sh.fragmentShader,'#include <emissivemap_fragment>',`
+  vec3 axis=viewMatrix[2].xyz;
+  vec3 radial=vViewPosition-axis*dot(axis,vViewPosition);
+  float face=clamp(dot(normal,radial)/max(length(radial),.001),0.,1.);
+  float core=smoothstep(.83,1.,face);
+  float peak=max(emissive.r,max(emissive.g,emissive.b));
+  totalEmissiveRadiance=vUv.y*(totalEmissiveRadiance*(.28+.72*face*face)
+    +vec3(peak*.15*core*core));
+ `,'rod sleeve');
+}
+
+// A soft, depth-tested fringe on the held shaft. Keep the strip facing the camera through a kick.
+function sleeveHalo(mesh){
+ const C=CONFIG.fx.rodSleeves;
+ if(!sleeveHaloGeo){
+  sleeveHaloGeo=new THREE.PlaneGeometry(C.radius*7,1);
+  sleeveHaloMat=new THREE.ShaderMaterial({
+   uniforms:{tint:{value:new THREE.Color()}},
+   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+   vertexShader:`
+    varying vec2 edge;
+    void main(){
+     vec4 p=modelViewMatrix*instanceMatrix*vec4(0.,position.y,0.,1.);
+     vec3 side=cross(modelViewMatrix[1].xyz,-p.xyz);
+     p.xyz+=position.x*side/max(length(side),.001);
+     edge=uv*2.-1.;
+     gl_Position=projectionMatrix*p;
+    }`,
+   fragmentShader:`
+    varying vec2 edge;
+    uniform vec3 tint;
+    void main(){
+     float a=1.-smoothstep(.28,1.,abs(edge.y));
+     gl_FragColor=vec4(tint,a*exp(-5.*edge.x*edge.x));
+    }`
+  });
+ }
+ const halo=new THREE.InstancedMesh(sleeveHaloGeo,sleeveHaloMat.clone(),mesh.count);
+ halo.instanceMatrix=mesh.instanceMatrix;halo.visible=false;
+ mesh.add(halo);return halo;
+}
+
+function fitRodSleeves(r,model){
+ const C=CONFIG.fx.rodSleeves,z=r.baseZ;
+ if(!r.sleeves){
+  if(!sleeveGeometry)sleeveGeometry=buildSleeveGeometry();
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.64,roughness:.26,
+   emissiveIntensity:0});
+  mat.defines.USE_UV='';mat.onBeforeCompile=sleeveShader;
+  r.sleeves=new THREE.InstancedMesh(sleeveGeometry,mat,z.length+1);
+  r.sleeves.name='Rod selection sleeves';
+  r.sleeves.rotation.x=Math.PI/2;r.pivot.add(r.sleeves);
+  r.sleeveHalo=sleeveHalo(r.sleeves);
+ }
+ // Measure the skin's rubber stops before parenting the GLB. A flipped handle must fit either way.
+ const wall=F.W/2-r.maxOff,space=z[z.length-1]+C.shoulder+C.minBand+C.gap;
+ let limit=wall;
+ if(model)model.traverse(o=>{
+  if(!o.isMesh||!/^Cylinder[LR]/i.test(o.name))return;
+  const box=new THREE.Box3().setFromObject(o);
+  const inside=Math.min(Math.abs(box.min.z),Math.abs(box.max.z));
+  const outside=Math.max(Math.abs(box.min.z),Math.abs(box.max.z));
+  // Only move a tight stop on this clone, never the source model or the slide limit.
+  const shift=Math.max(0,Math.min(space-inside,wall-outside-C.wallGap));
+  o.position.z+=Math.sign(o.position.z)*shift;
+  limit=Math.min(limit,inside+shift);
+ });
+ const mesh=r.sleeves,m=new THREE.Matrix4();
+ mesh.count=0;
+ function band(a,b){
+  const len=Math.min(b-a,C.length,(b-a+2*C.shoulder)*C.span);
+  if(len<=0)return;
+  m.makeScale(1,len,1).setPosition(0,(a+b)/2,0);
+  mesh.setMatrixAt(mesh.count++,m);
+ }
+ band(-limit+C.gap,z[0]-C.shoulder);
+ for(let i=1;i<z.length;i++)band(z[i-1]+C.shoulder,z[i]-C.shoulder);
+ band(z[z.length-1]+C.shoulder,limit-C.gap);
+ mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
+ r.sleeveHalo.count=mesh.count;r.sleeveHalo.computeBoundingSphere();
+}
+
 // handle-collar z: wallClear past the outer wall face even at full slide
 function rodCollar(maxOff){return F.W/2+3+CONFIG.rods.wallClear+maxOff;}
 
@@ -751,6 +945,7 @@ function dressRod(r,tid){
  if(r.handle){r.pivot.remove(r.handle);r.handle=null;}
  if(r.collar){r.pivot.remove(r.collar);r.collar=null;}
  const rodModel=makeRodModel(r.men.length,r.team,tid);   // GLB rod if the set has this size, else null
+ fitRodSleeves(r,rodModel);
  if(rodModel){r.pivot.add(rodModel);r.rodModel=rodModel;return;}
  // primitive fallback; bar reaches collar+cap each end, handle hides the near tip
  const collar=rodCollar(r.maxOff);
@@ -936,7 +1131,12 @@ function buildRoomLightPool(){
 // every pooled light keeps its own target in the scene or its matrix never updates
 function rlpAdd(t,l,cast,mapSize){
  l.visible=true;l.intensity=0;l.castShadow=!!cast;l._rlFree=true;
- if(cast&&l.shadow){l.shadow.mapSize.setScalar(mapSize||1024);l.shadow.bias=-0.0005;l.shadow.normalBias=0.1;
+ if(cast&&l.shadow){
+  l.shadow.mapSize.setScalar(mapSize||1024);
+  // Point PCF compares perspective cube depths. The spot bias left a
+  // visible gap beneath figurine boots at overhead point-light distances.
+  l.shadow.bias=t==='point'?-0.000004:-0.0005;
+  l.shadow.normalBias=t==='point'?0.005:0.1;
   // a free shadow slot must not cost a pass: castShadow stays true, per-light autoUpdate/needsUpdate skips it
   l.shadow.autoUpdate=false;l.shadow.needsUpdate=false;
   if(l.shadow.camera&&l.shadow.camera.isPerspectiveCamera){l.shadow.camera.near=1;l.shadow.camera.far=600;}}
@@ -965,6 +1165,20 @@ function rlpShadowFit(l,L){
  const R=((CONFIG.render&&CONFIG.render.shadow)||{}).room||{};
  sh.intensity=L.shadowInt!==undefined?L.shadowInt:(R.int===undefined?1:R.int);
  sh.radius=shadowQ().roomRadius||1;
+ if(l.isPointLight){
+  // Keep only a small filtering footprint at the sole. Raise the cube
+  // camera's near plane for overhead fixtures so its depth precision is put
+  // where players are, while low and very short-range point lights keep 1.
+  const near=Math.min(4,Math.max(1,(l.position.y-22)*0.1),l.distance>0?Math.max(1,l.distance*0.25):4);
+  if(sh.camera.near!==near){sh.camera.near=near;sh.camera.updateProjectionMatrix();}
+  const depth=Math.hypot(Math.abs(l.position.x)+F.L/2,Math.abs(l.position.y),Math.abs(l.position.z)+F.W/2);
+  // Perspective depth error grows roughly with distance squared. Cap the
+  // world-space displacement across the pitch to under half a millimetre.
+  sh.bias=-Math.min(0.000004,0.035*near/Math.max(1,depth*depth));
+  sh.normalBias=0.005;sh.radius=Math.min(sh.radius,1.45);
+  sh.needsUpdate=true;
+  return;
+ }
  if(!l.isSpotLight){sh.focus=1;return;}
  const hx=F.L/2+(R.padX||0),hz=F.W/2+(R.padZ||0),top=R.top===undefined?18:R.top;
  _rsfA.copy(l.target.position).sub(l.position).normalize();
@@ -981,9 +1195,11 @@ function rlpShadowFit(l,L){
 function applyAuthoredLights(rm){
  rlpFreeAll();
  const list=(rm&&rm.lights)||[];
+ const assigned=applyAuthoredLights.assigned=new WeakMap();
  let over=0,short=0;
  list.forEach(L=>{
   const t=rlpType(L),want=rlpWantsShadow(L),l=rlpGet(t,want);
+  assigned.set(L,l); // runtime-only: editor can report the slot actually received
   if(!l){over++;return;}
   if(want&&!l.castShadow)short++;   // shadow budget spent — it still lights, it just cannot cast
   const p=L.pos||[0,60,0];
@@ -1059,6 +1275,70 @@ function fallbackTex(id){
   });
 }
 
+// Offline RGBE captures share the existing PMREM cache. Use the synthetic
+// environment on missing assets/older browsers, and keep room loads independent.
+const offlineRoomProbes={
+ arcade:{file:'js/arcade-light-probe.js',key:'__fzArcadeProbe',gain:0.9},
+ saucer:{file:'js/saucer-light-probe.js',key:'__fzSaucerProbe',gain:0.82},
+ open:{file:'js/void-light-probe.js',key:'__fzVoidProbe',gain:0.88}
+};
+const offlineProbeState=Object.create(null);
+function ensureRoomProbe(id,done){
+ const spec=offlineRoomProbes[id];
+ if(!spec||typeof DecompressionStream==='undefined'){done();return;}
+ const state=offlineProbeState[id]||(offlineProbeState[id]={data:null,wait:null,failed:false});
+ if(state.data||state.failed){done();return;}
+ if(state.wait){state.wait.push(done);return;}
+ state.wait=[done];
+ const script=document.createElement('script');
+ script.src=spec.file;
+ let ended=false;
+ const finish=data=>{
+  if(ended)return;ended=true;
+  clearTimeout(timeout);script.remove();
+  state.data=data;state.failed=!data;
+  delete globalThis[spec.key];
+  const wait=state.wait;state.wait=null;
+  for(const cb of wait)cb();
+ };
+ const timeout=setTimeout(()=>finish(null),3000);
+ script.onerror=()=>finish(null);
+ script.onload=async()=>{
+  try{
+   const bytes=Uint8Array.from(atob(globalThis[spec.key]),c=>c.charCodeAt(0));
+   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+   const raw=new Uint8Array(await new Response(stream).arrayBuffer());
+   if(raw.length!==256*128*4)throw Error('Unexpected room probe size');
+   finish(raw);
+  }catch(e){finish(null);}
+ };
+ document.head.appendChild(script);
+}
+function bakeRoomProbe(id,input){
+ const n=input.length,data=new Uint16Array(n),gain=offlineRoomProbes[id].gain;
+ // Keep chrome neutral under the bar’s very warm gas-giant panorama; preserve the HDR peaks.
+ const saucer=id==='saucer',voidDeck=id==='open';
+ const voidFill=[0.039,0.047,0.059];
+ for(let i=0;i<n;i+=4){
+  const scale=input[i+3]?Math.pow(2,input[i+3]-136)*gain:0;
+  const luma=saucer?(0.2126*input[i]+0.7152*input[i+1]+0.0722*input[i+2])*scale:0;
+  const neutral=saucer?0.045*Math.max(0,1-luma*2):0;
+  for(let c=0;c<3;c++){
+   const rad=input[i+c]*scale;
+   // The open sky is darker than the old reflector cards. Keep a low sky
+   // fill in the cube so the metal reads without dimming the playable pitch.
+   const skyLift=voidDeck?voidFill[c]*(0.36+0.64*clamp((i/(4*256)-34)/59,0,1))*Math.max(0,1-rad*2):0;
+   data[i+c]=THREE.DataUtils.toHalfFloat(saucer?rad*0.78+luma*0.22+neutral:rad+skyLift);
+  }
+  data[i+3]=0x3c00;
+ }
+ const tex=new THREE.DataTexture(data,256,128,THREE.RGBAFormat,THREE.HalfFloatType);
+ tex.colorSpace=THREE.LinearSRGBColorSpace;
+ tex.mapping=THREE.EquirectangularReflectionMapping;
+ tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;
+ try{return envKeep(pmrem().fromEquirectangular(tex));}finally{tex.dispose();}
+}
+
 // pick the room's reflection env (synthetic or baked from the GLB), cache and install it; re-run when the room, its loaded state or cfg.reflections changes
 function setRoomEnv(id,rm){
  if(!renderer||!scene)return;
@@ -1069,6 +1349,14 @@ function setRoomEnv(id,rm){
  const gk='glb:'+id, sk='syn:'+id;
  // a cached GLB bake is usable before the GLB is back; glbReady only decides whether we can bake
  let key=(wantGlb&&(glbReady||roomEnvCache[gk]))?gk:sk;
+ const probe=offlineProbeState[id];
+ if(cfg.reflections&&probe&&probe.data){
+  const pk='probe:'+id;
+  try{
+   if(!roomEnvCache[pk])roomEnvCache[pk]=bakeRoomProbe(id,probe.data);
+   if(roomEnvCache[pk])key=pk;
+  }catch(e){probe.data=null;probe.failed=true;}
+ }
  if(!roomEnvCache[key]&&key===gk){
   if(glbReady)roomEnvCache[gk]=bakeGlbEnv(roomGroups[id]);
   if(!roomEnvCache[gk])key=sk;                            // never baked, or the bake failed
@@ -1114,7 +1402,10 @@ function applyRoom(onReady){
  applyAuthoredLights(rm);                                // rooms.<id>.lights — pooled, so no recompile
  if(typeof buildRoomProps==='function')buildRoomProps(id,rm,show);
  // onReady fires once, when both the backdrop and the sky are resident
- let wait=2;const ready=()=>{if(--wait===0&&onReady)onReady();};
+ const wantProbe=!!offlineRoomProbes[id]&&cfg.reflections&&roomIblOn(rm);
+ const waitForProbe=wantProbe&&id==='arcade'; // existing Arcade readiness contract
+ let wait=waitForProbe?3:2;const ready=()=>{if(--wait===0&&onReady)onReady();};
+ if(wantProbe)ensureRoomProbe(id,()=>{if(live()){setRoomEnv(id,rm);renderDirty();}if(waitForProbe)ready();});
  if(wantSky&&typeof ensureSky==='function'){
   ensureSky(id,t=>{
    if(t&&live()){scene.background=t;renderDirty();}          // switched away meanwhile → leave it cached

@@ -4,7 +4,7 @@
 // showSee turns the match into signals (a goal, a kickoff, a hard shot) that the boards and the pitch read; the walkout lives inside the opening count
 const SHC=CONFIG.show||{on:false};
 const SHW={on:false,t:0,T:0,k:'full',kb:null,keys:null,end:null,cap:null,p:[0,0,0,0,0,0],l:[0,0,0,0,0,0]};
-const SH={t:0,sc:[0,0],ph:'',goal:null,kick:-99,shot:null,sp:new WeakMap(),bd:null,bt:null,
+const SH={t:0,sc:[0,0],ph:'',goal:null,kick:-99,shot:null,sp:new WeakMap(),bd:null,bt:null,bs:null,
  ln:{pid:undefined,U:null,tex:null,black:null},sr:null,srt:null,dim:{on:false,l:[],env:1,bg:1},
  get walk(){return SHW.on&&S.phase==='count'&&S.countT>MATCH.countIn?SHW:null;}};   // input and the count read this: only the long front of the opening count, null the moment it ends, however it ends
 if(SHC.on)S.show=SH;
@@ -28,7 +28,7 @@ function showSee(rdt){
  }
 }
 
-// --- the boards: dot-matrix panels on the far wall, one canvas texel per dot, redrawn only when what they show changes ---
+// --- the boards: both rails share one canvas per page, redrawn only when what they show changes ---
 // 5x7 glyphs, one row per number, bit 4 the left column; digits and letters are 5 wide, the rest are trimmed to their ink
 const SHF={'0':[14,17,19,21,25,17,14],'1':[4,12,4,4,4,4,14],'2':[14,17,1,2,4,8,31],'3':[31,2,4,2,1,17,14],'4':[2,6,10,18,31,2,2],
  '5':[31,16,30,1,1,17,14],'6':[6,8,16,30,17,17,14],'7':[31,1,2,4,8,8,8],'8':[14,17,17,14,17,17,14],'9':[14,17,17,15,1,2,12],
@@ -62,50 +62,84 @@ function shLedCol(c){
  o='#'+C.getHexString();shLed.set(c,o);return o;
 }
 function shCss(c){return typeof c==='number'?'#'+c.toString(16).padStart(6,'0'):c;}
+// The same metal as the goal posts, with the glass seated just behind the inner bevel.
+function shBezel(B){
+ const v=B.bevel,frame=new THREE.Shape(),hole=new THREE.Path();
+ function loop(path,inset){
+  const w=B.w/2-inset,h=B.h/2-inset,c=B.cut-inset*(2-Math.SQRT2);
+  path.moveTo(-w+c,-h);path.lineTo(w-c,-h);path.lineTo(w,-h+c);path.lineTo(w,h-c);
+  path.lineTo(w-c,h);path.lineTo(-w+c,h);path.lineTo(-w,h-c);path.lineTo(-w,-h+c);path.closePath();
+ }
+ loop(frame,v);loop(hole,B.rim-v);frame.holes.push(hole);
+ const geo=new THREE.ExtrudeGeometry(frame,{depth:B.depth,bevelThickness:v,bevelSize:v,bevelSegments:3});
+ return geo.translate(0,0,-B.depth);
+}
 function shBoardPatch(m,U){
  m.onBeforeCompile=sh=>{
   for(const k in U)sh.uniforms[k]=U[k];
-  const f=shRep(sh.fragmentShader,'#include <common>','#include <common>\nuniform vec2 shGrid,shEdge;uniform float shDot,shGain;uniform vec3 shOff,shBack,shRim;','board common');
+  const f=shRep(sh.fragmentShader,'#include <common>','#include <common>\nuniform vec2 shGrid,shEdge;uniform float shDot,shGain,shHalo;uniform vec3 shOff,shBack;','board common');
   sh.fragmentShader=shRep(f,'#include <map_fragment>',`
  vec2 shI=(vMapUv-shEdge)/(1.-2.*shEdge);
- vec2 shG=clamp(shI,0.,1.)*shGrid;
- vec4 shT=texture2D(map,(min(floor(shG),shGrid-1.)+.5)/shGrid);
- vec3 shL=mix(shOff,shT.rgb*shGain,shT.a);
- float shD=length(fract(shG)-.5),shA=max(fwidth(shG.x),1e-4);
- float shM=1.-smoothstep(shDot-shA*.7,shDot+shA*.7,shD);
- float shF=clamp(shA*2.-.6,0.,1.);
- diffuseColor.rgb=mix(mix(shBack,shL,shM),mix(shBack,shL,3.1416*shDot*shDot),shF);
- vec2 shO=min(shI,1.-shI);
- if(min(shO.x,shO.y)<0.)diffuseColor.rgb=shRim*(.75+.5*vMapUv.y);`,'board map_fragment');   // shF: dots under a pixel or two blend to their average instead of shimmering; outside the dots, the bezel (lit from above)
+ vec2 shG=shI*shGrid,shP=fract(shG)-.5,shPx=fwidth(shG);
+ float shA=max(max(shPx.x,shPx.y),.001),shD=length(shP);
+ float shM=1.-smoothstep(shDot-.5*shA,shDot+.5*shA,shD);
+ float shFar=smoothstep(.38,.95,shA);
+ vec3 shLit=texture2D(map,(floor(shG)+.5)/shGrid).rgb;
+ // Quadratic B-spline over the nine nearest dots, using four bilinear samples.
+ vec2 shC=floor(shG)+.5;
+ vec2 shLo=(shC-(.5-shP)*(.5-shP))/shGrid,shHi=(shC+(.5+shP)*(.5+shP))/shGrid;
+ vec3 shSpill=.25*(texture2D(map,shLo).rgb+texture2D(map,shHi).rgb
+                 +texture2D(map,vec2(shLo.x,shHi.y)).rgb+texture2D(map,vec2(shHi.x,shLo.y)).rgb);
+ float shCore=1.-smoothstep(.0,shDot,shD);
+ vec3 shLens=shOff*(1.15-shP.y)+shLit*shGain*(.72+.95*shCore);
+ vec3 shMean=shOff+mix(shLit,texture2D(map,shI).rgb,shFar)*shGain;
+ vec3 shPanel=shBack+mix(shLens*shM,shMean*(3.14159*shDot*shDot),shFar)+shSpill*shHalo;
+ vec2 shO=min(shG,shGrid-shG);
+ float shInset=smoothstep(-.25,.55,min(shO.x,shO.y));
+ float shSheen=smoothstep(.48,1.,vMapUv.y-.12*vMapUv.x);
+ diffuseColor.rgb=mix(shBack*.5,shPanel,shInset)+vec3(.012,.017,.022)*shSheen;`,'board map_fragment');
  };
  m.customProgramCacheKey=()=>'showBoard';
 }
 function shBoardsBuild(){
  const B=SHC.board;
  if(!B||!B.on||typeof scene==='undefined'||!scene||typeof document==='undefined')return null;
- const U={shGrid:{value:new THREE.Vector2(B.cols,B.rows)},shEdge:{value:new THREE.Vector2(B.rim/B.w,B.rim/B.h)},shDot:{value:B.dot},shGain:{value:B.gain},
-  shOff:{value:new THREE.Color(B.off)},shBack:{value:new THREE.Color(B.back)},shRim:{value:new THREE.Color(B.rimCol)}};
- const geo=new THREE.PlaneGeometry(B.w,B.h),g=new THREE.Group(),out=[];
+ const w=B.w-2*B.rim+B.bevel,h=B.h-2*B.rim+B.bevel;
+ const U={shGrid:{value:new THREE.Vector2(B.cols,B.rows)},shEdge:{value:new THREE.Vector2(B.bevel*2/w,B.bevel*2/h)},
+  shDot:{value:B.dot},shGain:{value:B.gain},shHalo:{value:B.halo},shOff:{value:new THREE.Color(B.off)},shBack:{value:new THREE.Color(B.back)}};
+ const geo=new THREE.PlaneGeometry(w,h),bezel=shBezel(B),metal=new THREE.MeshStandardMaterial({metalness:.74,roughness:.28});
+ const g=new THREE.Group(),out=[];
  g.name='Show boards';
  for(let i=0;i<B.at.length;i++){
   const cv=document.createElement('canvas');cv.width=B.cols;cv.height=B.rows;
   const tex=new THREE.CanvasTexture(cv);
-  tex.colorSpace=THREE.SRGBColorSpace;tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
+  tex.colorSpace=THREE.SRGBColorSpace;tex.magFilter=tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;
   const m=new THREE.MeshBasicMaterial({map:tex,fog:false});
   shBoardPatch(m,U);
   const me=new THREE.Mesh(geo,m);me.name='Show board '+i;
-  g.add(me);out.push({cv,cx:cv.getContext('2d'),tex,me,key:null,txt:null,t0:0});
+  const rim=new THREE.Mesh(bezel,metal);rim.name='Board bezel';me.add(rim);
+  const opposite=me.clone();opposite.name='Opposite board '+i;opposite.rotation.y=Math.PI;
+  g.add(me,opposite);out.push({cv,cx:cv.getContext('2d'),tex,me,rim,opposite,key:null,txt:null,t0:0});
  }
  scene.add(g);
  if(typeof warmPush==='function')warmPush(g);
  return out;
 }
-function shBoardsPlace(){
+function shBoardsPlace(skin){
  const B=SHC.board,at=(B.tables&&B.tables[cfg.table])||B.at;
- SH.bd.forEach((d,i)=>{const p=at[i];d.me.visible=!!p;if(p)d.me.position.set(p[0],p[1],p[2]);});
- SH.bt=cfg.table;
+ const finish=CONFIG.goalFinishes[cfg.table]?.[skin];
+ SH.bd[0].rim.material.color.setHex(finish?finish[1]:CONFIG.fx.railLeds.bezel);
+ SH.bd.forEach(({me,opposite},i)=>{
+  const p=at[i];me.visible=opposite.visible=!!p;if(!p)return;
+  me.position.set(p[0],p[1],p[2]);
+  opposite.position.set(-p[0],p[1],-p[2]);   // keep the score on the viewer's left from either side
+ });
+ SH.bt=cfg.table;SH.bs=skin;
 }
-function shClock(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function shClock(lim){
+ const s=lim>0?Math.max(0,Math.ceil(lim-S.matchTime)):Math.floor(S.matchTime||0);
+ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
 // what each board shows now: [segments, scroll] per board, left then right
 function shPages(){
  const B=SHC.board,A=shCss(B.amber),tc=t=>shLedCol(teamCol(t)),W=SH.walk;
@@ -119,21 +153,23 @@ function shPages(){
  if(S.phase==='win')return [sc,one('FT',A)];
  const lim=typeof gameTimeLimit==='function'?gameTimeLimit():0;
  if(S.suddenDeath)return [sc,one('GOLDEN GOAL ',A,true)];
- return [sc,one(shClock(lim>0?lim-S.matchTime:S.matchTime),A)];
+ return [sc,one(shClock(lim),A)];
 }
 function shBoardsTick(){
  const B=SHC.board;if(!B||!B.on)return;
  if(!SH.bd){SH.bd=shBoardsBuild();if(!SH.bd)return;}
- if(SH.bt!==cfg.table)shBoardsPlace();
- const P=shPages(),cols=B.cols,y=(B.rows-7)>>1;
+ const skin=curSkin(cfg.table);
+ if(SH.bt!==cfg.table||SH.bs!==skin)shBoardsPlace(skin);
+ const fl=S.fuze&&typeof fuzeLedOn==='function'?fuzeLedOn():null;   // js/fuze.js: the meter on the bottom rows, the text lifted
+ const P=shPages(),cols=B.cols,y=((B.rows-7)>>1)-(fl?fl.lift:0);
  for(let i=0;i<SH.bd.length;i++){
-  const d=SH.bd[i],p=P[i]||P[0],w=shTW(p[0]),run=p[1]||w>cols;
+  const d=SH.bd[i],p=P[i]||P[0],w=shTW(p[0]),run=p[1]||w>cols,fz=fl?fuzeLed(i,cols):null;
   let txt='';for(const g of p[0])txt+=g[0]+g[1];
   if(txt!==d.txt){d.txt=txt;d.t0=SH.t;}
   const P2=w+cols+2,x=run?cols-(Math.floor((SH.t-d.t0)*B.scroll)+cols-1)%P2:(cols-w)>>1;   // a scroll starts one dot in from the left, so its first word is up at once
-  const key=x+'|'+txt;
+  const key=x+'|'+y+'|'+txt+(fz?'|'+fz.k:'');
   if(key===d.key)continue;
-  d.key=key;d.cx.clearRect(0,0,cols,B.rows);shText(d.cx,p[0],x,y);
+  d.key=key;d.cx.clearRect(0,0,cols,B.rows);shText(d.cx,p[0],x,y);if(fz)fuzeLedDraw(d.cx,fz,i,cols,B.rows);
   d.tex.needsUpdate=true;
   if(typeof renderDirty==='function')renderDirty();
  }

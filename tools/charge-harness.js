@@ -26,7 +26,7 @@ const STUBS=[
 function boot(balls,phys){
  const real=[
   slice(balls,'function fireCharge(',NL+'function cannonballUpdate('),
-  slice(phys,'function boostSwing(',NL+'function collideRod('),
+  slice(phys,'function boostLive(',NL+'function collideRod('),
   slice(phys,'function collideRod(','function ballBall('),
   slice(phys,'function capSpeed(b,r,sweet,in2){',NL+'// a snake leaves low'),
   slice(rd('js/rods.js'),'function styleCfg(',NL+'function kickStyleCfg'),

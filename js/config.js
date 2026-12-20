@@ -47,6 +47,7 @@ const CONFIG = {
   // layout lives in hud.js; these are the calls that are taste rather than geometry
   hud:{
   scale:1,          // multiplies the automatic UI scale (which follows window height: 900px = 1)
+  kickGuide:{near:1.5, line:4.5}, // fade beyond reach and arrow length, in ball radii
   hintHold:9,       // the controls hint stays at full strength this long after kickoff (s)...
   hintDim:.38,      // ...then settles to this opacity. 1 = never dims
   beads:true,       // scoring beads under the team names — the wire a real table keeps score on
@@ -110,7 +111,8 @@ on:true,
    topBins:['TOP BINS','UPPER 90','ROOF OF THE NET','POSTAGE STAMP'],
    longRange:['FROM DISTANCE','ALL THE WAY','FROM DOWNTOWN','HE SAW HIM OFF HIS LINE'],
    deflected:['DEFLECTED IN','TOOK A TOUCH','WICKED DEFLECTION','OFF THE DEFENDER'],
-   scrappy:['SCRAPPY','TRICKLES IN','SCRUFFY BUT IT COUNTS','THEY ALL COUNT']
+   scrappy:['SCRAPPY','TRICKLES IN','SCRUFFY BUT IT COUNTS','THEY ALL COUNT'],
+   fuze:['FUZED','FUZE SHOT','LIT THE FUZE','DETONATED']
   },
   ogCol:'var(--gold)'   // own-goal banner accent — neither team's colour claims it
  },
@@ -161,12 +163,37 @@ matchStats:{
  /* ---- table geometry ------------------------------------------------- */
  table:{ L:120, W:68, wallH:10, goalHalf:11, goalH:10.2, goalDepth:9 },
 
-/* ---- procedural goal net shape (cosmetic only) ----------------------- */
- goalNet:{ bevel:{ r:1.8, segs:4 }, cell:1.6, backInset:0.98,
-  wedge:{roof:2.7,hem:.25,cell:1.55,radius:.047,cord:0xeee1c5,binding:0x682c3a,
-   tables:[ 'classic', 'arena' ],   // tables that show the rope net; the rest keep the team-tinted cage
-   noBrace:[ 'arena' ],             // tables whose goal walls stand where the outside brace runs (it would poke through)
-   corner:{ r:2.2, fade:2.7, drop:0.42 },   // the top front corners bend round the posts' curve (classic frame centreline r ~2.2, top 9.78); fade = depth back to a square corner, drop = front edge below goalH
+// Sleeve, joint metal, enamel, inlay, light intensity. Mapped sleeves borrow the skin's PBR material.
+ goalFinishes:{
+  classic:{
+   wood:          [0xffefce,0xd79a50,0x551f25,0xffda83,0],
+   sundayLeague:  [0xfff6dd,0xb98551,0x194737,0xffcb65,0],
+   proLeague:     [0xe3edf4,0x9baebf,0x142039,0x74d8ff,.35],
+   premierLeague: [0xfff3d9,0xf1bc5f,0x221c30,0xffdc8c,0],
+   strike:        [0xf9f9ef,0x586170,0x24232c,0xff5326,.55],
+   alienTech:     [0x3c4960,0x9097ad,0x1d1834,0x65ffdc,1.6]
+  },
+  arena:{
+   standard:         [0xffcc69,0xe8a443,0x2c1937,0xfff1ae,.45],
+   federationFinals: [0xbb7b45,0xe8b564,0x103645,0xffdb86,0],
+   heliosRunners:    [0xfff0ca,0xf7b95f,0xae2410,0xfff0bc,.55]
+  },
+  circuit:{
+   standard:      [0xe4e8eb,0x9ca6af,0x241f29,0xff4436,1.1],
+   obsidianVolt:  [0x243043,0x788c98,0x0b1524,0x21eaff,1.8],
+   silverCircuit: [0xc7d7df,0xe3eef9,0x192a3a,0x94e5ff,.45],
+   synapticRelic: [0x662578,0xd59350,0x2f1638,0x60faff,1.35],
+   solarForge:    [0x332822,0xc5783c,0x241618,0xff6416,1.9]
+  }
+ },
+
+/* ---- procedural goal nets and cloth contact ------------------------- */
+ goalNet:{ bevel:{ r:0.48, segs:4 }, cell:1.6, backInset:0.98,
+  arena:{across:16,deep:6,high:7,slack:.2,clearance:1.75,hem:1.1,
+   radius:.048,cord:0xfff1d6,binding:0x163245,clips:0xd69a44},
+  wedge:{roof:2.7,hem:.13,cell:1.55,radius:.047,cord:0xeee1c5,binding:0x682c3a,
+   tables:[ 'classic' ],
+   corner:{ r:0.48, fade:2.7, drop:0 },   // keep the bound seam inside the round frame
    give:{ spread:32, poke:34, max:3.2, hz:9, damp:2.6, back:0.8 } } },   // the cloth: dent size (higher = wider), a poke's speed per unit of bulge, the most it gives, ring rate (rad/s), ring decay (1/s), share of the leaving ball's speed it springs back with
 
 /* ---- rod sets (models.js loadRodSet) ----------------------------------- */
@@ -336,8 +363,8 @@ kick:{
    // the swings themselves, and their restitution, are CONFIG.swings
    rest:0.1,                      // bounce off the foot with no swing on; higher = a livelier touch
    stickA:0.85,                   // leg angle of a fully pushed right stick
-   grip:0.6,                     // fraction of the foot's velocity lerped into the ball on contact
-   slidePush:0.6,
+   grip:0.3,                     // fraction of the foot's velocity lerped into the ball on contact
+   slidePush:0.65,
    sideRest:0.05,                 // bounce off a man's side face (a ball rolling along the rod); a front touch stays at `rest`
    sideDot:0.7,                   // a contact is a side face when its normal is at least this far along the rod (z)
    wallPinch:{on:true,            // a ball against a side wall stops a foot sliding into it (physics.js wallPinch); on a flat-walled table only (the bowl's crease lifts it)
@@ -390,7 +417,7 @@ kick:{
   pass:{
    windup:0,          // pull-back time (s); 0 = none
    windupA:0,         // pull-back angle; read only with a wind-up
-   strike:0.05,      // sweep end time (s): ~8.3 rad/s, a controlled push
+   strike:0.03,      // sweep end time (s): ~8.3 rad/s, a controlled push
    strikeA:0.75,      // sweep end angle
    hold:0.26,         // the angle is held until (s)
    drop:0.40,         // the leg is back at rest by (s)
@@ -409,7 +436,7 @@ kick:{
   shoot:{
    windup:0,          // pull-back time (s); 0 = none
    windupA:0,         // pull-back angle; read only with a wind-up
-   strike:0.05,      // sweep end time (s): ~28.9 rad/s, a snapped strike
+   strike:0.03,      // sweep end time (s): ~28.9 rad/s, a snapped strike
    strikeA:1.1,      // sweep end angle
    hold:0.24,         // the angle is held until (s)
    drop:0.31,         // the leg is back at rest by (s)
@@ -700,10 +727,11 @@ kick:{
    rodNext:  ['ArrowRight','KeyD','WheelDown'],
    kick:     ['Space','Mouse0'],
    raise:    ['ShiftLeft','Mouse2'],
-   power:    ['ShiftRight', 'KeyE'],     // hold: kick shoots
-   finesse:  ['ControlRight', 'KeyQ'],   // hold: sticky boot, with raise: the pin, with kick: the forward pin; not Right Alt (Alt+Space is the Windows menu, AltGr reads as Ctrl+Alt)
+   power:    ['KeyE', 'ShiftRight'],     // hold: kick shoots
+   finesse:  ['KeyQ', 'ControlRight'],   // hold: sticky boot, with raise: the pin, with kick: the forward pin; not Right Alt (Alt+Space is the Windows menu, AltGr reads as Ctrl+Alt)
    rod1:['Digit1'], rod2:['Digit2'], rod3:['Digit3'], rod4:['Digit4'],
    guide:    ['KeyB'],
+   fuze:     ['KeyX','Mouse1'],       // arm a full Fuze meter (js/fuze.js); pad: L3
    camera:   ['KeyV'],
    retry:    ['KeyR'],           // Skill Trials only
    music:    ['KeyM'],           // the next in-match track (CONFIG.audioMix.music.match); also during the goal replay
@@ -724,6 +752,7 @@ kick:{
    {act:'rod3',     lab:'Midfield',          grp:'play'},
    {act:'rod4',     lab:'Attack',            grp:'play'},
    {act:'guide',    lab:'Sweet-spot guide',  grp:'play'},
+   {act:'fuze',     lab:'Fuze shot',         grp:'play'},
    {act:'camera',   lab:'Camera view',       grp:'play'},
    {act:'retry',    lab:'Retry trial',       grp:'play'},
    {act:'music',    lab:'Next music track',  grp:'play'},
@@ -1469,7 +1498,8 @@ ai:{
       tMin:0.35,          // a man nearer the ball than this fraction of the way to goal is shaded as if this far out (close up, the ball can be sidestepped)
       nomAhead:25,        // ball behind the defence: assume the shot comes from this far in front of the DEF (a turnover, then a shot from their ATT or MID rod)
       nomZ:0.8,           // …at this fraction of the ball's z
-      blend:4,            // the shot point moves from that assumed one to the real ball over this many units past the DEF's play zone (defend.engage)
+      defAhead:8,         // the DEF covers a ball at least this far in front of it (u; an ATT's hold sits 11-16 ahead); nearer, it plays the ball and the keeper covers alone
+      blend:4,            // the shot point moves from that assumed one to the real ball over this many units short of defAhead (a ball the DEF covers is always the real shot point)
       shotV:[15,35],      // …and a ball heading for the goal at this speed range (u/s) is a real shot whatever its x: the assumed point fades out
       mix:1,              // 0 = the old ball-to-goal line, 1 = the full split; in between stands that share of the way off the line
       playReach:5,        // the keeper, while the DEF plays the ball, stays this near the old line (u): it only steps off a DEF it would stack behind
@@ -1482,7 +1512,7 @@ ai:{
       vFloor:15,          // ball speed assumed when it is slower than this (u/s): a loose ball can be anywhere in a second
       overlap:0.6,        // cost per unit of mouth two shadows cover twice: tied gaps resolve to side by side, not stacked
       travel:0.7,         // cost per unit of slide: ties keep their side, so the pair doesn't flip
-      dumbBias:0.7,       // fraction of its slot a low-iq rod commits: a novice still splits the goal, but the AI's own sloppy strikes get through a thin middle more as this rises
+      dumbBias:{rookie:0.7,pro:0.9,legend:1},   // fraction of its slot a low-iq rod commits, by difficulty (the rest tracks the ball's z)
       // the keeper's and DEF's eyes on the ball's z: a ball the attacker carries sideways is shadowed, not seen through the reaction smoothing
       track:{
          on:true,          // false = the cover reads the ball through the reaction smoothing like every other rod
@@ -1499,7 +1529,10 @@ ai:{
          tol:1.0,          // a man this near the line (u) holds it: room left for the jostle
          read:1,           // cost per u past tol in the holder read, against a goal chance of 1 (higher = harder rule)
          commit:true,      // a rod fitted against a held ball stands on its fit whatever its iq roll (false = a low-iq rod commits only dumbBias of it); [red, blue] for a duel
-         cover:1           // the same in the loose-ball cover, against its squared open gaps (u²); 0 = off (20 flipped the pair 16 u between holders as a ball swept across)
+         cover:40,         // the same in the cover fit, against its squared open gaps (u²); 0 = off; a busy or human mate never holds it for the rod being fitted
+         swap:12,          // cost of handing the line to the other rod of the pair (u²): the holder keeps it unless the swap gains this much
+         side:40,          // cost of the line holder's mate crossing to its other side (u²): stops the keeper wig-wagging behind a DEF on the line as the ball crosses the middle
+         back:2            // the keeper steps onto the line whenever the DEF's man really stands further than this off it (u; a shot within blockR 2.6 still hits him)
       },
       slide:1.6,          // the keeper's and DEF's slide speed and acceleration while covering, x the difficulty's (a player carries the ball at 64 u/s)
       grid:2,             // search step (u), halved down to refine
@@ -1688,6 +1721,7 @@ ai:{
    calm:{
       on:true,            // false = every rod tracks the ball's z at full speed wherever the ball is
       ahead:[44,62],      // ball this far ahead of the rod (u, dir-relative): tracked fully at the first, fully calm from the second
+      guard:[70,90],      // ...for the keeper and DEF while the other team has it: a MID holding it can shoot (null = ahead)
       own:[16,28],        // ...ahead and the rod's own team touched it last (nothing to block)
       behind:[14,26],     // ...behind it (the play has gone past the rod)
       t:[0.5,1.0],        // ...unless it is coming at the rod and gets there within the first (s); fully calm only past the second
@@ -1748,13 +1782,13 @@ ai:{
    },
 
    // MEN
-   {id:'manrichie',name:'Richie',blurb:'Ambitious and skilled',
+/*   {id:'manrichie',name:'Richie',blurb:'Ambitious and skilled',
       src:'assets/fuzeball_manRichie.glb',scale:0.865, rodY:8.63,
       mug:'assets/renders/render_richie_mugshot_arena_cutout.png',   
       renderTop:38,
       teamParts:['kit_richie'],hairParts:['kit_richie_hair'],
       explosionSrc:'assets/animations/richie_explosion.glb'
-   },
+   }, */
    {id:'manDeano',name:'Deano',blurb:'Calm and clinical',
       src:'assets/fuzeball_manDeano.glb',scale:0.905, rodY:8.63,
       mug:'assets/renders/render_deano_mugshot_arena_cutout.png',
@@ -1771,7 +1805,7 @@ ai:{
    },
    {id:'manTank',name:'Tank',blurb:'Tough and relentless',
       src:'assets/fuzeball_manTank.glb',scale:0.89, rodY:8.63,
-      mug:'assets/renders/render_tank_mugshot.png',
+      mug:'assets/renders/render_tank_mugshot_arena_cutout.png',
       renderTop:140,
       teamParts:['kit_tank'],hairParts:['kit_tank_hair'],
       explosionSrc:'assets/animations/tank_explosion.glb'
@@ -1806,13 +1840,13 @@ ai:{
       teamParts:['kit_sandy'],hairParts:['kit_sandy_hair'],
       explosionSrc:'assets/animations/sandy_explosion.glb'
    },
-   {id:'womanTalia',name:'Talia',blurb:'Witty and wise',
+/*   {id:'womanTalia',name:'Talia',blurb:'Witty and wise',
       src:'assets/fuzeball_womanTalia.glb',scale:0.9, rodY:8.63,
       mug:'assets/renders/render_talia_mugshot_arena_cutout.png',   
       renderTop:89,
       teamParts:['kit_talia', 'kit_talia_centre'],hairParts:[ 'kit_talia_hair' ],
       explosionSrc:'assets/animations/talia_explosion.glb'   
-      },
+      }, */
    {id:'womanTanya',name:'Tanya',blurb:'Strong and fast',
       src:'assets/fuzeball_womanTanya.glb',scale:0.894, rodY:8.63,
       mug:'assets/renders/render_tanya_mugshot_arena_cutout.png',   
@@ -2246,6 +2280,34 @@ ai:{
   ],
  },
 
+ /* ---- Fuze meter (js/fuze.js) ---------------------------------------- */
+ // per team, filled by skilled play; full, its arm turns the next strike into a power hit (boost's) that shatters men sooner, the team's boots glowing as boost's do until it fires or fizzles
+ fuze:{
+  on:true,                  // false = no meter in any match
+  max:100,                  // a full meter
+  fill:{ pass:10, tictac:6, pin:4, onTarget:8, save:15, wood:5, conceded:20 },   // points per play
+  passT:1.5,                // s from a swing to a teammate rod's touch that still counts as a pass
+  fwdPass:true,             // only a pass to a rod ahead of the sender counts (no GK-DEF farming)
+  pinV:6,                   // a pin counts only off a ball arriving at least this fast (u/s): no re-pin of a still ball
+  pinGap:1.5,               // s: one rod's pins closer than this count once
+  ttGap:1.2,                // s between two men's side touches on one rod that still make a tic-tac
+  ttMax:3,                  // tic-tac bounces credited per rally on one rod
+  shotGap:0.6,              // s: one rod's on-target contacts closer than this count once (a swing touches over many substeps)
+  behind:{ by:2, mult:1.25 }, // fills for a team this many goals down are multiplied by this
+  armT:6,                   // s an armed Fuze waits for a strike before it fizzles
+  keepT:0.3,                // s the spending rod keeps the power after its first contact (the rest of that swing)
+  fizzleKeep:0.5,           // share of the meter left after a fizzle
+  blastAt:0.8,              // share of maxV a Fuze strike must arrive at to shatter a man (powerups.blast.at for the rest)
+  ai:{
+   use:{ rookie:0.3, pro:0.7, legend:1 },   // chance an AI team with a full meter fuzes a shot it fires; [red, blue] for duels
+   styles:['shoot','pinShot','snake'],      // the swings it fuzes
+   roles:['ATT','MID']                      // the rows it fuzes from
+  },
+  label:'FUZE',             // the notice on a spend
+  hud:{ h:5, gap:4, ready:'#F0B24A', pulse:2.2, lab:11 },  // bar height and gap under the board (HUD units), ready / armed colour, pulse (Hz), label size
+  led:{ on:true, rows:2, lift:1, track:0.22, dim:0.35 }   // the table's LED boards (show.board): each team's meter on its own board's bottom rows, the text lifted this many dots; the empty track's and the ready blink's low brightness
+ },
+
  /* ---- power-ups ------------------------------------------------------ */
  powerups:{
   firstDelay:[9,14], respawn:[11,17], // seconds until first spawn / after a pickup
@@ -2486,7 +2548,8 @@ deadball:{
      //{f:'music/match_strings.ogg', name:'Strings'},
      {f:'music/match_pulse.ogg',   name:'Pulse'},
      {f:'music/match_void.ogg',    name:'Void'},
-     {f:'music/match_drift.ogg',   name:'Drift'}
+     {f:'music/match_drift.ogg',   name:'Drift'},
+     {f:'music/match_groove.ogg',  name:'Groove'}
     ],
     vol:0.7,                        // under the Options > Audio > Music slider; the file is mastered to -17 LUFS
     matchVol:0.5,                   // the match track's level, times the slider
@@ -2579,6 +2642,9 @@ deadball:{
     ice_form:    {bus:'fx', vol:1, pitch:0.04, send:0.6, syn:false},   // frost lands: the blocks form round the men
     ice_break:   {bus:'fx', vol:1, pitch:0.05, send:0.9, syn:false},   // frost runs out: they shatter
     power_hit:   {bus:'fx', vol:0.9, pitch:0.04, volJ:0.08, send:0.8, gate:'power', pRef:120, pFloor:0.5, pCurve:1, syn:false},   // a boosted strike leaves the boot
+    fuze_ready:  {bus:'fx', vol:0.8, send:0.4, syn:false},   // a team's Fuze meter fills (js/fuze.js)
+    fuze_arm:    {bus:'fx', vol:0.85, send:0.5, syn:false},  // a full Fuze is armed
+    fuze_fizzle: {bus:'fx', vol:0.7, send:0.5, syn:false},   // an armed Fuze runs out unspent
     boost_on:    {bus:'fx', vol:0.7, pitch:0.03, send:0.6, syn:false},   // a boost lands: the wave runs the rods
     boost_off:   {bus:'fx', vol:0.6, pitch:0.04, send:0.6, syn:false},   // it runs out: the boots pop
     man_blast:   {bus:'fx', vol:1, pitch:0.05, send:0.9, syn:false},   // a boosted power shot goes through a man and he shatters
@@ -2586,8 +2652,9 @@ deadball:{
     cannon_warn: {bus:'fx', vol:0.7, send:0.5},
     cannon_boom: {bus:'fx', vol:1.0, pitch:0.04, send:1.2},
     // stingers: the Federation's brass and gold
-    sting_goal:  {bus:'fx', vol:0.4, gate:'sting'},
+    sting_goal:  {bus:'fx', vol:0.55, gate:'sting'},   // plays over the match music and the roar
     sting_win:   {bus:'fx', vol:0.8, gate:'sting'},
+    sting_lose:  {bus:'fx', vol:0.75, gate:'sting'},   // full time with every human on the beaten side
     sting_trophy:{bus:'fx', vol:0.8, gate:'sting'},
     sting_medal: {bus:'fx', vol:0.8, gate:'sting'},
     sting_anthem:{bus:'fx', vol:0.8, gate:'sting'},   // the walkout (js/show.js)
@@ -2800,7 +2867,7 @@ deadball:{
  //   open (Void): tools/build_void_asteroid.py then ktx2-encode.mjs, nebula tools/build_nebula_sky.py then sky-encode.mjs; no GLB lights; the sun is ~48° up (at 23° every shadow left its feet), spot shadows at half strength
  //   moon: tools/build_moon_base.py (shapes from the owner's hand-edited tools/build/moon/moon_base.blend; surface sets + light bake from tools/roomlib.py) then ktx2-encode (raw GLB in tools/build/moon/), sky tools/build_moon_sky.py; dir.pos must point along the sky's SUN_DIR (sky-harness); `shots.home` sits low so Earth clears the rim
  //   arcade (Starport Arcade): tools/build_arcade_room.py then ktx2-encode. The room GLB includes the stools from bakedProps. Rebuild after moving them. The overhead spot casts table shadows. Sky: tools/build_arcade_sky.py then sky-encode.
- //   saucer: tools/build_saucer_room.py then ktx2-encode (raw GLB in tools/build/saucer/), sky tools/build_saucer_sky.py then sky-encode. Rebuild after moving stools: they cast baked contact and spill shadows. The table has one live shadow spot; cached reflection cards follow the bay, bar and jukebox.
+ //   saucer: tools/build_saucer_room.py then ktx2-encode (raw GLB in tools/build/saucer/), sky tools/build_saucer_sky.py then sky-encode. Rebuild after moving stools: they cast baked contact and spill shadows. One live table shadow spot and one cool fill; cached reflection cards follow the bay, bar and jukebox.
   rooms:{
    open:{
       name:'Void', folder:'assets/rooms/void/', glb:'fuzeball_room_void.glb', backdrop:false, reflect:false,
@@ -2810,8 +2877,8 @@ deadball:{
       dir:{color:0xffead0,int:1.04,pos:[-140,185,-90],on:true,shadow:false,shadowInt:0.85},
       env:{shell:0x2e495d,panels:[[0x88c5d4,-250,30,-110,260,120],[0xdda762,250,30,110,260,120],[0x4b88a3,0,150,-250,340,90],[0xeff6ff,0,155,0,150,150]]},
       lights:[
-        {type:'spot', pos:[76,37,-47.51], look:[36,0,0], color:0x034a6b, int:17.1, dist:145, decay:0.7, angle:0.51, penumbra:0.72, shadow:true, shadowInt:1},
-        {type:'spot', pos:[-75,37,-47.51], look:[-36,0,0], color:0xbe9a96, int:17.1, dist:210, decay:0.7, angle:0.72, penumbra:0.72, shadow:true, shadowInt:1}
+        {type:'spot', pos:[76,37,-47.51], look:[12,0,5], color:0xb7dafa, int:64, dist:168, decay:0.85, angle:0.68, penumbra:0.68, shadow:true, shadowInt:1},
+        {type:'spot', pos:[-75,37,-47.51], look:[-12,0,5], color:0xffd9b0, int:57, dist:168, decay:0.85, angle:0.68, penumbra:0.68, shadow:true, shadowInt:1}
       ],
       props:[],
       led:{idle:'rainbow'}
@@ -2822,13 +2889,11 @@ deadball:{
       bg:0x04070b, fog:[800,1600],
       sky:{src:'assets/rooms/saucer/sky/saucer'},
       hemi:{sky:0xc7d7dc,ground:0x7f6a58,int:0.56,on:true},
-      dir:{color:0xf9e6bd,int:1.07,pos:[29,100,-81],on:true,shadow:true,shadowInt:1},
+      dir:{color:0xf9e6bd,int:0.55,pos:[29,100,-81],on:true,shadow:false,shadowInt:1},
       env:{shell:0x3b4b55,panels:[[0xffe9d2,30,25,-230,46,92],[0xffe0c1,89,25,-214,46,92],[0xffebd6,141,25,-184,46,92],[0xf6d4b9,184,25,-141,46,92],[0x86cec8,-139,35,-37,55,8],[0x86cec8,-104,35,-101,55,8],[0x86cec8,-50,35,-135,55,8],[0xe7ae6d,-165,-7,0,35,54],[0xf1ece2,0,128,0,108,108]]},
       lights:[
-        {type:'spot', pos:[50,35,24], look:[26,1,0], color:0xf3c896, int:215, dist:95, decay:1.3, angle:1.2, penumbra:0.49, shadow:false, shadowInt:1},
-        {type:'spot', pos:[-50,35,-34], look:[-26,1,0], color:0xfcd0af, int:208, dist:95, decay:1.3, angle:1.2, penumbra:0.54, shadow:true, shadowInt:1},
-        {type:'spot', pos:[50,35,-34], look:[26,1,0], color:0xffd2a0, int:338, dist:220, decay:1.2, angle:1.2, penumbra:0.86, shadow:true, shadowInt:1},
-        {type:'spot', pos:[-50,35,34], look:[-26,1,0], color:0xfcd0af, int:288, dist:159, decay:1.2, angle:1.2, penumbra:0.32, shadow:false, shadowInt:1}
+        {type:'spot', pos:[0,88,-39], look:[0,1,0], color:0xffd8a9, int:740, dist:159, decay:1.15, angle:0.62, penumbra:0.55, shadow:true, shadowInt:1},
+        {type:'spot', pos:[-53,62,8], look:[-25,0,0], color:0xc4d9e8, int:205, dist:132, decay:1.1, angle:0.64, penumbra:0.86, shadow:false, shadowInt:0}
       ],
       props:[
         {prop:'fuzeballSaucerStool', at:[
@@ -2851,14 +2916,14 @@ deadball:{
       bg:0x100d12, fog:[260,690],
       sky:{src:'assets/rooms/arcade/sky/starport',rot:0},
       hemi:{sky:0xd4cac1,ground:0x89695a,int:0.78,on:false},
-      dir:{color:0xeaae90,int:1.52,pos:[-81,153,0],on:true,shadow:true,shadowInt:1},
+      dir:{color:0xf1c4a6,int:1.05,pos:[-81,153,0],on:true,shadow:true,shadowInt:1},
       env:{shell:0x473d4b,panels:[[0xffd79b,-250,16,-40,184,56],[0x7ce9f0,-46,28,-236,128,54],[0xf49ac4,114,22,-227,105,40],[0xffeed6,-26,130,89,156,44],[0xb3c0c7,237,37,85,104,60]]},
       lights:[
-        {type:'spot', pos:[-101,92,74], look:[-28,-1,-3], color:0xffebcc, int:355, dist:221, decay:0.75, angle:0.49, penumbra:0.53, shadow:false, shadowInt:0.9},
+        {type:'spot', pos:[-101,92,74], look:[-28,-1,-3], color:0xffe3bb, int:260, dist:221, decay:0.75, angle:0.49, penumbra:0.53, shadow:false, shadowInt:0.9},
         {type:'spot', pos:[-145,20,-47], look:[-205,-28,-50], color:0xffb762, int:104, dist:152, decay:0.7, angle:0.98, penumbra:0.65},
-        {type:'spot', pos:[-54,51,-173], look:[-41,-43,-118], color:0x53e4ec, int:17.7, dist:240, decay:0.6, angle:1.04, penumbra:0.62},
-        {type:'spot', pos:[105,56,-175], look:[118,-43,-124], color:0xfd82ba, int:39, dist:109, decay:0.65, angle:1.18, penumbra:0.65},
-        {type:'spot', pos:[101,92,74], look:[28,-1,-3], color:0xffebcc, int:183, dist:230, decay:0.8, angle:0.49, penumbra:0.53, shadow:true, shadowInt:0.9}
+        {type:'spot', pos:[237,39,-59], look:[8,6,1], color:0x86c9ff, int:375, dist:300, decay:0.74, angle:0.55, penumbra:0.82},
+        {type:'spot', pos:[116,42,-173], look:[130,-42,-105], color:0x93c4ee, int:190, dist:155, decay:0.65, angle:0.73, penumbra:0.87},
+        {type:'spot', pos:[101,92,74], look:[28,-1,-3], color:0xffe3bb, int:202, dist:230, decay:0.8, angle:0.49, penumbra:0.53, shadow:true, shadowInt:0.96}
       ],
       bakedProps:[
         {prop:'fuzeballArcadeStool', at:[
@@ -2879,7 +2944,7 @@ deadball:{
       name:'Moon Base', folder:'assets/rooms/moon/', glb:'fuzeball_room_moon.glb', reflect:true,
       bg:0x000000, fog:[900,1000],
       sky:{src:'assets/rooms/moon/sky/moon'},
-      shots:{home:[-12,32,116,-24,20,-30]},
+      shots:{home:[-9,29,147,-14,26,-30]},
       hemi:{sky:0xeff2f5,ground:0xc8ccd0,int:1.02,on:true},
       dir:{color:0xfffaf2,int:3.45,pos:[-91.9,82.7,40.2],on:true,shadow:true},
       env:{shell:0x1c1c22,panels:[[0xfffaf2,-250,140,110,120,120],[0xa09e9a,0,-200,0,500,500],[0xb0d4ff,60,60,-250,60,60]]},
@@ -2927,8 +2992,8 @@ deadball:{
    rooms:{
     open:   { haze:[0.006,0.03,-60,0.5], start:70, range:900, color:0x1a1f38, glow:{dir:[-0.8,0.35,-0.5],pow:5,str:0.6,color:0x6a4a3a},
               lamps:[[78,40,-48,0.35,0xffe2b0,10],[-78,40,-48,0.35,0xffe2b0,10]],
-              shafts:[{c:[78,40,-48],u:[3.5,0,0],v:[0,0,3.5],d:[-44,-40,48],spread:6,round:true,str:1.4,color:0xffe2b0,pow:1.4},
-                      {c:[-78,40,-48],u:[3.5,0,0],v:[0,0,3.5],d:[44,-40,48],spread:6,round:true,str:1.4,color:0xffe2b0,pow:1.4}],
+              shafts:[{c:[78,40,-48],u:[3.5,0,0],v:[0,0,3.5],d:[-66,-40,53],spread:6,round:true,str:1.4,color:0xffe2b0,pow:1.4},
+                      {c:[-78,40,-48],u:[3.5,0,0],v:[0,0,3.5],d:[66,-40,53],spread:6,round:true,str:1.4,color:0xffe2b0,pow:1.4}],
               motes:{box:[-150,-44,-110,150,70,110],color:0xfff0dc,n:0.6} },
     saucer: { haze:[0.005,0.018,-52,0.23], start:95, range:310, color:0x19262a, glow:{dir:[0.49,0.3,-0.82],pow:5,str:0.24,color:0x9a6a3c},
               lamps:[[-103,-22,-100,0.28,0xffb84a,22],[-170,-11,0,0.45,0xff9d45,32]],
@@ -2941,8 +3006,7 @@ deadball:{
     arcade: { haze:[0.003,0.024,-44,0.19], start:120, range:700, color:0x201721, glow:{dir:[0,-0.25,-0.97],pow:5,str:0.19,color:0x48a3b9},
               lamps:[[-54,8,-178,0.15,0x25bdd0,35],[105,8,-180,0.12,0xeb467e,34],[-202,1,-50,0.15,0xff9a5a,32]],
               shafts:[{c:[-33,18,-196],u:[70,0,0],v:[0,36,0],d:[-36,-65,70],n:3,fill:0.76,str:0.30,color:0x63c8df,pow:2},
-                      {c:[116,18,-196],u:[48,0,0],v:[0,36,0],d:[0,-58,64],n:2,fill:0.76,str:0.13,color:0xcc7199,pow:2},
-                      {c:[250,18,0],u:[0,0,132],v:[0,40,0],d:[-90,-58,0],n:7,fill:0.86,str:0.13,color:0x7fa4f0,pow:2}],
+                      {c:[245,22,-54],u:[0,0,40],v:[0,25,0],d:[-102,-42,26],n:3,fill:0.74,str:0.39,color:0x9bd4fa,pow:2}],
               motes:{box:[-250,-44,-200,250,90,200],color:0xffe6c8,n:0.62} },
     moon:   { haze:[0.0012,0.045,-42,0.065], start:65, range:170, color:0x1c2230,
               lamps:[], shafts:[],
@@ -3068,14 +3132,17 @@ deadball:{
   shot:{ min:110, jump:0.35 },   // a ball leaving faster than min (km/h), having gained this share of its speed in one frame, goes up on the boards
   board:{
    on:true,
-   cols:26, rows:12,            // dots across and down
-   w:11.4, h:5.28,              // size (u) with the bezel: fits between two rods' wall holes and above the arena's crease
-   rim:0.24, rimCol:0x2b2824,   // bezel width (u) and colour
-   at:[[-15,7.64,-33.96],[15,7.64,-33.96]],   // centres on the far wall's inner face (left board, right board)
-   tables:{},                   // table id -> its own `at` list, for a table whose far wall sits elsewhere
-   dot:0.36,                    // dot radius as a share of the dot pitch (0.5 = touching)
-   gain:2.2,                    // brightness of a lit dot
-   off:0x1c1611, back:0x060505, // an unlit dot, the panel between dots
+   cols:27, rows:11,            // centred 5x7 digits, including a two-digit score on each side
+   w:10.96, h:5.4,              // outer case (u), between the rod collars
+   rim:0.32, cut:0.55, bevel:0.08, depth:0.34, // metal lip, clipped corners, edge radius and depth into the rail
+   at:[[-15,7.15,-33.72],[15,7.15,-33.72]], // Classic and fallback, glass just ahead of the rail trim
+   tables:{
+    arena:[[-15,7.04,-33.72],[15,7.04,-33.72]], // between the bowl fillet and the light ring
+    circuit:[[-15,8.8,-33.72],[15,8.8,-33.72]]  // taller side wall
+   },
+   dot:0.39,                    // dot radius as a share of the dot pitch (0.5 = touching)
+   gain:2.1, halo:0.16,         // lens brightness and local light under the glass
+   off:0x15191e, back:0x080b10, // an unlit dot, the panel between dots
    amber:0xf0b24a,              // the boards' own colour
    speedT:4, goalT:5,           // s a shot's speed / the GOAL scroll stays up
    scroll:16                    // dots per second a scroll moves
@@ -3083,7 +3150,7 @@ deadball:{
   siren:{                        // goal sirens: a beacon either side of each goal on the end wall; a goal spins that end's pair and dims the room
    on:true,
    at:[61.2,11,15.5],           // the +x pair: x, base y, z either side of the goal (the -x pair mirrors)
-   tables:{ circuit:[61.2,16.2,15.5] },   // table id -> its own `at`
+   tables:{ circuit:[61.2,16.2,15.5], arena:[62.6,10.3,19.5] },   // clear the fully widened Arena mouth
    r:0.7, h:1.3, base:0.4,     // dome radius, dome height, base height (u)
    baseCol:0x1e2026, glass:0x4a2420,   // the base, an unlit dome
    col:null,                    // lit colour; null = the scoring team's
@@ -3133,13 +3200,21 @@ deadball:{
 
  /* ---- fx pools ------------------------------------------------------- */
  fx:{ trailSpeed:26, spriteCount:70, particleCount:300, // min speed to trail, sprite pool, particle pool
+   rodSleeves:{
+    radius:.54, segments:20,
+    length:7.2, span:.44,       // maximum sleeve length and share of the player spacing
+    shoulder:1.96, gap:.055,    // clear the widest shoulder and the bumper face
+    minBand:.5, wallGap:.25,    // room for an end band, limited by remaining travel
+    steel:0xa3afb9, glass:0x84939c, trim:0x243039,
+    glow:2.2, halo:.46
+   },
    railLeds:{
     radius:.97, segments:24,
     bezel:0x57544d, glass:0x26312e, glow:1.1,
     flatInset:1.4, // distance from the pitch edge to the centre of the flat rail
     arena:{        // absolute rod x: [rim z, rim height, outward slope]
-     7.5:[37.45,10.467,.135], 22.5:[37.45,10.438,.127],
-     37.5:[37.45,10.395,.114], 52.5:[36.15,10.276,.09]
+     7.5:[37.45,10.3,0], 22.5:[37.45,10.3,0],
+     37.5:[37.0,10.3,0], 52.5:[36.15,10.3,0]
     }
    },
    // contact shadows (js/contact.js): a soft dark blob on the pitch under each boot and ball, whatever the lights; sizes in u, fade = height (u) at which it is gone
@@ -3395,7 +3470,7 @@ deadball:{
    {id:'slide',name:'SLIDE',rods:['ATT'],ball:null,check:'slide',
     kbm:'Move the [mouse], or hold [slideUp] and [slideDown], to slide your players across the table.',
     pad:'Push {LS} up and down to slide your players across the table.'},
-   {id:'kick',name:'SHOOT',rods:['ATT'],ball:{x:25.4,z:0},check:'goal',
+   {id:'kick',name:'SHOOT',rods:['ATT'],ball:{x:25.4,z:0},centre:true,check:'goal',
     kbm:'Hold [power] and press [kick] to shoot. Put it in the net.',
     pad:'Hold {RT} and press {A} to shoot. Put it in the net.'},
    {id:'raise',name:'RAISE',rods:['ATT'],ball:{x:6,z:0,vx:34},check:'raise',
@@ -3404,10 +3479,10 @@ deadball:{
    {id:'switch',name:'SWITCH RODS',rods:['DEF','MID','ATT'],start:'ATT',ball:null,check:'switch',
     kbm:'Press [rodPrev] and [rodNext] to change rods. Take hold of all three.',
     pad:'Press {LB} and {RB} to change rods. Take hold of all three.'},
-   {id:'pass',name:'PASS',rods:['MID','ATT'],start:'MID',ball:{x:-4.9,z:0},lift:false,check:'pass',
+   {id:'pass',name:'PASS',rods:['MID','ATT'],start:'MID',ball:{x:-4.9,z:0},lift:false,centre:true,check:'pass',
     kbm:'Tap [kick] to pass the ball up to your attack.',
     pad:'Tap {A} to pass the ball up to your attack.'},
-   {id:'pin',name:'PIN',rods:['ATT'],ball:{x:36,z:0,vx:-17},check:'pin',
+   {id:'pin',name:'PIN',rods:['ATT'],ball:{x:36,z:0,vx:-17},centre:true,check:'pin',
     kbm:'A ball is coming. Hold [finesse] and [raise] to tilt your players and pin it.',
     pad:'A ball is coming. Hold {LT} and {X} to tilt your players and pin it.'},
    {id:'pinShot',name:'PIN SHOT',rods:['ATT'],ball:{x:36,z:0,vx:-17},keep:true,check:'pinShot',
@@ -3421,9 +3496,6 @@ deadball:{
    {id:'fwdCatch',name:'FORWARD CATCH',rods:['ATT'],ball:{x:34.5,z:0,vx:-8},centre:true,check:'fwdPin',
     kbm:'A ball is rolling at you. Hold [finesse] and [kick]: the toe lifts, the ball rolls under it, and the foot comes down on it.',
     pad:'A ball is rolling at you. Hold {LT} and {A}: the toe lifts, the ball rolls under it, and the foot comes down on it.'},
-   {id:'recv',name:'PASS AND RECEIVE',rods:['MID','ATT'],start:'MID',ball:{x:-4.9,z:0},lift:false,auto:true,centre:true,check:'recv',
-    kbm:'Hold [finesse] and tap [kick] to pass. Keep [finesse] held: control jumps to your attack, and its foot comes down on the ball.',
-    pad:'Hold {LT} and tap {A} to pass. Keep {LT} held: control jumps to your attack, and its foot comes down on the ball.'},
    {id:'pinPass',name:'PIN PASS',rods:['MID','ATT'],start:'MID',ball:{x:6,z:0,vx:-17},lift:false,auto:true,centre:true,check:'pinPass',
     kbm:'Pin the ball with [finesse] and [raise], then keep [finesse] held and press [kick]. A kick from the pin is a pass: your attack takes it. Hold [power] as you kick to shoot.',
     pad:'Pin the ball with {LT} and {X}, then keep {LT} held and press {A}. A kick from the pin is a pass: your attack takes it. Hold {RT} as you kick to shoot.'},
@@ -3944,13 +4016,14 @@ const ARENA=CONFIG.tables.arena.bowl;   // bowl shape params, read by arena.js
 
 // =========== Persisted player settings (localStorage) ===========
 // the in-menu options, distinct from the CONFIG tuning knobs above
-let cfg={diff:'pro',goals:5,gameTime:0,room:'arcade',reflections:true,atmos:'high',table:'classic',pitch:'pub_classic',skins:{},special:true,power:true,auto:true,sound:true,ambience:true,replay:true,
+let cfg={diff:'pro',goals:5,gameTime:0,room:'arcade',reflections:true,atmos:'high',table:'classic',pitch:'pub_classic',skins:{},special:true,power:true,fuze:true,auto:true,sound:true,ambience:true,replay:true,
  // Options > Audio: bus volumes 0..1 (square curve in Au.mix); muteBg silences an unfocused window
   volMaster:1,volFx:1,volCrowd:1,volUi:1,volMusic:1,volAmbience:1,muteBg:false,
  // the in-match track picked with the music key (a CONFIG.audioMix.music.match file); '' = the first
  musicMatch:'',
  // the tutorial (js/tutorial.js): offered once before the first match, and finished at least once
  tutSeen:false,tutDone:false,
+ kickGuide:true,    // contact brackets and launch direction (Options > Display)
  // the "kick = pin shot" plate while a ball is pinned (js/hud.js); Options > Display
  pinHint:true,
  // the HUD scoreboard and clock (js/hud.js); off leaves them to the table's boards; Options > Display
@@ -4001,7 +4074,7 @@ const CFG_MACHINE=new Set([
 ]);
 // Follows the person. Identity, choices, progress.
 const CFG_PLAYER=new Set([
- 'diff','diffRed','diffBlue','goals','gameTime','special','power','auto','replay',
+ 'diff','diffRed','diffBlue','goals','gameTime','special','power','fuze','auto','replay',
  'sound','ambience',
  'table','room','pitch','skins',
  'redName','blueName','redColor','blueColor',
@@ -4014,7 +4087,7 @@ const CFG_PLAYER=new Set([
  'padTCSwerve','padTCSpinInvert','padPinBtns','mouseSens','kbdSens','mouseLock','keyBinds',
 'trials','daily','trnSpots','photoShots','photoPath','photoGroups','layoutPresets',  // progress + authored content
  'tutSeen','tutDone',                                            // the tutorial: offered once, and finished (an achievement reads tutDone)
- 'pinHint',                                                      // an on-screen help preference, follows the person
+ 'kickGuide','pinHint',                                                      // an on-screen help preference, follows the person
  'scoreboard',                                                   // the HUD scoreboard and clock, on or off
  'musicMatch',                                                   // the in-match track they last picked
  'walkout',                                                      // the walkout before a match: full, short or off

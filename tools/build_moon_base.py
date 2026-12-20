@@ -40,8 +40,11 @@ SEED = arg('--seed', 5)
 ROOT  = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 BUILD = os.path.join(ROOT, 'tools', 'build', 'moon')
 GEO_SRC = os.path.join(BUILD, 'moon_base.blend')
+SOURCE_BUILD = BUILD
+BUILD = arg('--build', BUILD)
+os.makedirs(BUILD, exist_ok=True)
 GLB = os.path.join(BUILD, 'fuzeball_room_moon.raw.glb')
-FLAG_SRC = [os.path.join(BUILD, 'moon_flag_render.png'), os.path.join(ROOT, '..', '..', 'Fuzeball files', 'blender files', 'renders', 'fuzeball_render_tc_cycles.png')]
+FLAG_SRC = [os.path.join(SOURCE_BUILD, 'moon_flag_render.png'), os.path.join(ROOT, '..', '..', 'Fuzeball files', 'blender files', 'renders', 'fuzeball_render_tc_cycles.png')]
 urng = np.random.default_rng(SEED + 500)
 TS = TEX / 2048.0
 
@@ -545,7 +548,8 @@ for o in SRC.get('moon_panel', []):                   # the wall ring is rebuilt
 for o in SRC.get('moon_steel', []):                   # even offset threw two frame vertices ~8 km out at the bisected rim's sharpest corners
     bad = [v.index for v in o.data.vertices if (v.co - DOME_C).length > 5000]
     if bad: print('moon: %d runaway vertices dropped from %s' % (len(bad), o.name)); drop_faces(o, lambda f: not any(v.index in bad for v in f.verts))
-for o in SRC.get('moon_strip', []): drop_faces(o, lambda f: True)
+for o in SRC.pop('moon_strip', []):
+    bpy.data.objects.remove(o, do_unlink=True)  # replaced by recessed cassettes
 ROLE = {'moon_steel': 'steel', 'moon_visor': 'visor', 'moon_panel': 'panel', 'moon_door': 'door', 'moon_tank': 'tank', 'moon_suitwhite': 'suitwhite',
         'moon_strip': 'strip', 'moon_status': 'status', 'moon_flag': 'flag', 'moon_glass': 'glass', 'moon_terrain': 'terrain', 'moon_boulder': 'terrain'}
 kick_rings = []
@@ -560,6 +564,14 @@ for src_name, objs in SRC.items():
         o.data.materials.clear(); o.data.materials.append(MATS[role])
         mn = 'moon_' + role
         if mn in KIND: prop_attrs(o, R.SURF_TILE[KIND[mn]])
+
+def polish_module(name):
+    path = os.path.join(ROOT, 'tools', name)
+    with open(path, encoding='utf-8-sig') as source:
+        exec(compile(source.read(), path, 'exec'), globals())
+
+
+polish_module('moon_polish_terrain.py')
 
 # terrain: the regolith's own repeat, tone at ~25 and ~70 cm so it never lines up
 for o in SRC.get('moon_terrain', []):
@@ -756,10 +768,12 @@ def bake_kick_ring(bvh, sun, lamp, ring):
 
 
 LAMPS = []     # (game xyz, colour hex, strength): the room's own lamps for the bake (strength = brightness x cm^2 at the lamp)
-for i in range(72):                                    # the light strip round the wall
-    t = (i + 0.5) / 72 * 2 * math.pi
-    if abs((t - AIRLOCK + math.pi) % (2 * math.pi) - math.pi) < DOOR_HALF * 1.6: continue
-    LAMPS.append((((WALL_R - 1.6) * math.cos(t), WALL_TOP - 2.7, (WALL_R - 1.6) * math.sin(t)), 0xdfe8ff, 55))
+polish_module('moon_polish_ring.py')
+sys.dont_write_bytecode = True  # do not leave generated module caches in the source tree
+from moon_polish_airlock import polish_airlock
+polish_airlock(SRC, MATS, KIND, R, g2b, at, ca, sa, components, drop_faces, make_mesh, prop_attrs)
+polish_module('moon_polish_cargo.py')
+polish_module('moon_polish_extinguishers.py')
 print('moon: light bake')
 BAKE = dict(rays=24, reach=26.0, ao=0.7, amb=0.8, soft=14.0)     # AO rays and reach (cm), how dark full occlusion gets, light far from every lamp, lamp core (cm)
 bpy.context.view_layer.update()

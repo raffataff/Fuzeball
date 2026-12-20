@@ -255,6 +255,21 @@ const R_LIGHTS={
    ok(p.roomShadowPool.spot.length===0&&p.warn.some(w=>/past the budget/.test(w)),
       'SHADOW: ...and every request downgrades cleanly'); }
 
+ { const p=shPool({point:1,spot:1,dir:0});
+   const top={type:'point',pos:[-27,80,28],shadow:true};
+   const fill={type:'point',pos:[33,65,-18],shadow:true};
+   p.applyAuthoredLights({lights:[top,fill]});
+   const a=p.applyAuthoredLights.assigned;
+   ok(p.roomShadowPool.point.length===1&&a.get(top).castShadow&&!a.get(fill).castShadow,
+      'SHADOW: the second point request is reported as an actual fill slot');
+   ok(a.get(top).shadow.bias===-0.000004&&a.get(top).shadow.normalBias===0.005,
+      'SHADOW: the point pool uses the reduced perspective depth offset');
+   ok(p.roomShadowPool.spot[0].shadow.bias===-0.0005&&p.roomShadowPool.spot[0].shadow.normalBias===0.1,
+      'SHADOW: point bias does not change spot defaults');
+   p.applyAuthoredLights({lights:[fill]});
+   ok(!p.applyAuthoredLights.assigned.has(top)&&p.applyAuthoredLights.assigned.get(fill).castShadow,
+      'SHADOW: releasing the first point gives the second one the cast slot'); }
+
  { /* Releasing must re-park the gate, or a slot freed by one room keeps rendering a pass for
       the next room that never asked for it. */
    const p=shPool({point:0,spot:2,dir:0});

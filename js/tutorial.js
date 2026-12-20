@@ -142,8 +142,6 @@ function tutCheck(L,r,s){
   case 'pin':return !!(r&&r.pinB);
   case 'pinShot':return !!(r&&r.kickT>=0&&r.kickStyle==='pinShot'&&r.kickHit);
   case 'fwdPin':return !!(r&&r.pinB&&r.pinFwd);
-  // the rod passed to holds it on the pin: it can only have got there from the passer
-  case 'recv':{const q=tutTo(L);return !!(q&&q.pinB);}
   case 'pinPass':{
    const h=tutHome(L),q=tutTo(L);
    if(h&&h.pinB)TUT.mark=true;
@@ -308,7 +306,7 @@ function tutHudSync(){
 SCREENS.tutorial.onShow=()=>{
  const again=!!cfg.tutDone,adv=TUT.course==='adv',first=TUT.offer&&!again;
  $('tutTitle').textContent=adv?'ADVANCED MOVES':first?'FIRST MATCH?':'TUTORIAL';
- $('tutTag').textContent=adv?'Forward pin · pass and receive · tic-tac · walking the ball'
+ $('tutTag').textContent=adv?'Forward pin · pin pass · tic-tac · walking the ball'
   :first?'Learn the controls first · about a minute':'Learn the controls · about a minute';
  const sk=$('tutSkip');
  sk.classList.toggle('hidden',!TUT.cont);

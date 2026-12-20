@@ -20,7 +20,7 @@ vm.runInContext(['onm','skinKey','touchSkin','rodHoleShader','registerRodHoles',
  for(const f of [file,pitch]){const {b,j,bin}=glb(f);for(const im of j.images||[]){const v=j.bufferViews[im.bufferView];const m=await sharp(b.subarray(bin+(v.byteOffset||0),bin+(v.byteOffset||0)+v.byteLength)).metadata();assert(m.width&&m.height);}
   for(const m of j.materials||[])assert(!m.pbrMetallicRoughness?.baseColorTexture?.texCoord,'base color uses UV0');}
  await new Promise(resolve=>c.loadSkin('arena','heliosRunners',resolve));
- assert.deepEqual(warnings,[]);assert(c.skinHasFrame.arena.heliosRunners);assert.equal(c.morph,1);
+ assert.deepEqual(warnings,[]);assert.equal(c.morph,1);
  const lenses=c.skinRodHoles.arena.heliosRunners;
  assert.equal(lenses.length,8);
  assert(lenses.every(({o})=>o.geometry.hasAttribute('_stamina')));
@@ -54,6 +54,6 @@ vm.runInContext(['onm','skinKey','touchSkin','rodHoleShader','registerRodHoles',
   assert.equal(m.map.wrapT,THREE.RepeatWrapping);
  }
  assert.equal(goals[0].material,goals[1].material);
- assert(c.glbGoalGrow.every(meshes=>meshes.some(o=>goals.includes(o))), 'both frames registered for Big Goal');
- console.log('Helios Runners: arena and pitch maps decode, both frames load their PBR maps in the correct color spaces and register for Big Goal.');
+ assert(goals.every(o=>!o.visible&&root.userData.frameFinish===o.material),'both baked frames replaced and finish retained');
+ console.log('Helios Runners: arena and pitch maps decode, both frames load their PBR maps in the correct color spaces and supply their finish to the round posts.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

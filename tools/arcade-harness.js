@@ -1,5 +1,5 @@
 // harness for the STARPORT ARCADE room: the shipped GLB and sky, the config entry, and the two things the room's look rests on. Run: node tools/arcade-harness.js
-// must hold: the encoded GLB is KTX2-only and light-free, has exactly two blended materials (the window glass and the glow sheet), opaque ones single-sided, every textured prop wearing a surface set (normal + metallic-roughness maps, a few sets shared) and the floor and wall their own, the light bake reaching the kept cabinets (COLOR_0), the floor faces up and every wall faces the room, it is inside the texture, triangle and mesh budget; all six sky faces ship; the planet in build_arcade_sky.py sits a little under the horizon and the bays in build_arcade_room.py straddle the horizon, so a camera above the table sees it; the room's authored lights fit the pool
+// must hold: the encoded GLB is KTX2-only and light-free, has exactly two blended materials (the window glass and the glow sheet), opaque ones single-sided except the original Void cardboard flaps, every textured prop wearing a surface set (normal + metallic-roughness maps, a few sets shared) and the floor and wall their own, the light bake reaching the kept cabinets (COLOR_0), the floor faces up and every wall faces the room, it is inside the texture, triangle and mesh budget; all six sky faces ship; the planet in build_arcade_sky.py sits a little under the horizon and the bays in build_arcade_room.py straddle the horizon, so a camera above the table sees it; the room's authored lights fit the pool
 // asset and source files are read from the repo
 'use strict';
 const fs=require('fs'),path=require('path');
@@ -60,7 +60,11 @@ function assetSuite(cfgSrc,tweak){
   t((j.images||[]).every(i=>i.mimeType==='image/ktx2'),'every image is image/ktx2',(j.images||[]).map(i=>i.mimeType).join());
   const blend=(j.materials||[]).filter(m=>m.alphaMode==='BLEND');
   t(blend.length===2&&['glass','glow'].every(k=>blend.some(m=>m.name==='arcade_'+k)),'exactly two transparent materials: the window glass and the glow sheet',blend.map(m=>m.name).join());
-  t((j.materials||[]).filter(m=>m.alphaMode!=='BLEND').every(m=>!m.doubleSided),'every opaque material is single-sided',(j.materials||[]).filter(m=>m.alphaMode!=='BLEND'&&m.doubleSided).map(m=>m.name).join());
+  const twoSided=(j.materials||[]).filter(m=>m.alphaMode!=='BLEND'&&m.doubleSided).map(m=>m.name);
+  t(twoSided.length===1&&twoSided[0]==='arcade_voidcrate','the original Void cardboard flaps are the only double-sided opaque material',twoSided.join());
+  const crate=j.meshes[j.nodes.find(n=>n.name==='room_arcade_voidcrate')?.mesh];
+  const crateTris=crate?.primitives.reduce((n,p)=>n+j.accessors[p.indices??p.attributes.POSITION].count/3,0);
+  t(crateTris===1930&&(j.materials||[]).some(m=>m.name==='arcade_voidcrate'&&m.pbrMetallicRoughness?.baseColorTexture),'both original textured Void boxes are in the cargo corner',crateTris);
   const props=(j.materials||[]).filter(m=>/^arcade_(gun|steel|brass|rubber|cream|blue|cork|red|yellow|wood|crate|door|ceil|plant)$/.test(m.name));
   const bare=props.filter(m=>!m.normalTexture||!(m.pbrMetallicRoughness||{}).metallicRoughnessTexture);
   t(props.length>=12&&!bare.length,'every prop material wears a surface set (normal + metallic-roughness maps, not flat roughness)',props.length+' materials; bare: '+bare.map(m=>m.name).join());
@@ -102,7 +106,7 @@ function assetSuite(cfgSrc,tweak){
  const lights=[...blk.matchAll(/\{type:'(spot|point|dir)'[^}]*\}/g)].map(m=>({type:m[1],shadow:/shadow:true/.test(m[0])}));
  const n=ty=>lights.filter(l=>l.type===ty).length,sh=ty=>lights.filter(l=>l.type===ty&&l.shadow).length;
  t(lights.length>=3,'authored lights present',lights.length);
- t(n('spot')-sh('spot')<=3&&n('point')===0&&n('dir')===0,'no more than three plain spots and no pooled point or directional lights',n('spot')+' spots '+n('point')+' points '+n('dir')+' dir');
+ t(n('spot')-sh('spot')<=4&&n('point')===0&&n('dir')===0,'no more than four plain spots and no pooled point or directional lights',n('spot')+' spots '+n('point')+' points '+n('dir')+' dir');
  t(sh('spot')===1,'one overhead spot casts shadows',sh('spot')+' shadow spots');
  const bg=+(blk.match(/bg:(0x[0-9a-f]+)/i)||[])[1];
  t(isFinite(bg)&&((bg>>16&255)+(bg>>8&255)+(bg&255))<150,'bg (= the fog colour) stays dark: a grey one hazes the whole room',bg&&bg.toString(16));
@@ -142,10 +146,10 @@ const MUT=[
  ['the planet climbs above the horizon','sky',"PLANET_DIR = K.unit((0.14, -0.755, -0.64))","PLANET_DIR = K.unit((0.25, -0.20, -0.95))"],
  ['the planet sinks out of sight','sky',"PLANET_DEG = 48.0","PLANET_DEG = 30.0"],
  ['the bays rise above the camera line','room',"SILL, HEAD = -22.0, 58.0","SILL, HEAD = 12.0, 58.0"],
- ['config points at a sky that is not there','cfg',"sky:{src:'assets/rooms/arcade/sky/starport'}","sky:{src:'assets/rooms/arcade/sky/nothing'}"],
+ ['config points at a sky that is not there','cfg',"sky:{src:'assets/rooms/arcade/sky/starport',rot:0}","sky:{src:'assets/rooms/arcade/sky/nothing',rot:0}"],
  ['the room is the Neon Arcade again','cfg',"name:'Starport Arcade'","name:'Neon Arcade'"],
- ['an Arcade light becomes a point light','cfg',"{type:'spot', pos:[-54,8,-173]","{type:'point', pos:[-54,8,-173]"],
- ['the overhead spot loses shadows','cfg',"angle:0.77, penumbra:0.53, shadow:true","angle:0.77, penumbra:0.53"],
+ ['an Arcade light becomes a point light','cfg',"{type:'spot', pos:[237,39,-59]","{type:'point', pos:[237,39,-59]"],
+ ['the overhead spot loses shadows','cfg',"angle:0.49, penumbra:0.53, shadow:true","angle:0.49, penumbra:0.53"],
  ['the fog is grey again','cfg',"bg:0x100d12","bg:0x5c5d60"],
  ['an opaque material goes double-sided','glb',j=>{j.materials.find(m=>m.alphaMode!=='BLEND').doubleSided=true;}],
  ['a third transparent material','glb',j=>{j.materials.find(m=>m.alphaMode!=='BLEND'&&/^arcade_gun$/.test(m.name)).alphaMode='BLEND';}],

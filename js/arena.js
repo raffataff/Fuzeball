@@ -61,7 +61,6 @@ const roomGroups={};                   // room id -> its backdrop GLB group (CON
 let activeTable=CONFIG.tables.classic; // the selected table def; applyTable() sets it, physics reads its collision via ARENA_ON
 // --- skins (swappable paint jobs on a table's shape; see CONFIG.tables[*].skins) ---
 const skinGroups={};                   // table id -> { skinId -> THREE.Group holding that skin's GLB }; filled by models.js loadSkin
-const skinHasFrame={};                 // table id -> { skinId -> true if that skin's GLB supplies its own goal_frame posts }
 const skinLed={};                      // table id -> { skinId -> that skin's LED material } (applySkin repoints ledMat)
 const skinRodHoles={};                 // table id -> { skinId -> [{o,mat,rod,...}] }: the rod-hole rings (models.js registerRodHoles)
 let rodHoleMeshes=[];                  // the ACTIVE skin's rings, and the only ones fx.js drives
@@ -117,7 +116,6 @@ function arenaSmoothNorm(w){
  for(let i=0;i<w.N;i++){const g=grp[i]*3,x=acc[g],y=acc[g+1],z=acc[g+2],l=Math.hypot(x,y,z)||1;nA.setXYZ(i,x/l,y/l,z/l);}
  nA.needsUpdate=true;
 }
-let tableHasFrame={};   // deprecated: per-skin goal-frame flags live in skinHasFrame[id][skinId]; kept to avoid a dangling ref
 
 // outline polyline matching arenaSD (rounded rect + outward goal cavities); rough corners are fine, every sample is Newton-projected
 function arenaOutline(){
@@ -253,7 +251,7 @@ function curSkin(id){
  const s=(cfg.skins||{})[id];
  return T.skins[s]?s:(T.defSkin&&T.skins[T.defSkin]?T.defSkin:Object.keys(T.skins)[0]);
 }
-// show the active skin's GLB, hide the others, fall back to primitives when it has none, repoint the LED-fx material, hide the primitive goal frame if the skin has its own
+// Switch the table shell, goal finish and net together.
 // 'loaded' means the sub-group has children (loadSkin parents an empty group when a fetch starts)
 function applySkin(id){
  const T=CONFIG.tables[id];if(!T)return;
@@ -267,11 +265,10 @@ function applySkin(id){
  // rod-hole rings follow the same rule; empty for a skin with no rings (the arena bowl), which makes fx.js inert
  rodHoleMeshes=(active&&skinRodHoles[id]&&skinRodHoles[id][sk])||[];
  if(typeof railLedsApply==='function'&&activeTable===T)railLedsApply(id,!!active);
- const custom=active&&skinHasFrame[id]&&skinHasFrame[id][sk];
  const hideNet=!!(active&&T.skins&&T.skins[sk]&&T.skins[sk].hideGoalNet);
  goalFrames.forEach(gf=>{if(!gf.userData)return;
-  if(typeof selectGoalNet==='function')selectGoalNet(gf,CONFIG.goalNet.wedge.tables.includes(id)&&!hideNet,active,!CONFIG.goalNet.wedge.noBrace.includes(id));
-  if(gf.userData.front)gf.userData.front.visible=!custom;
+  if(typeof selectGoalNet==='function')selectGoalNet(gf,CONFIG.goalNet.wedge.tables.includes(id)&&!hideNet,active,id==='arena'&&!hideNet);
+  if(gf.userData.front)selectGoalFrame(gf.userData.front,CONFIG.goalFinishes[id][sk],active);
   // Nets are cosmetic; a skin can expose its own dark goal cavity at rest.
   gf.userData.hideNetAtRest=hideNet;
   if(gf.userData.net)gf.userData.net.forEach(n=>{n.visible=!hideNet;
@@ -311,49 +308,82 @@ function buildArenaDebugMesh(){
 }
 
 // ===== big-goal morph of the baked (GLB) arena shell =====
-// a 'slide the goal walls out' widen, not an SDF re-projection (that pinched the fillets): each vertex slides in z by an amount from its column's wall-lip (sd=0) reference, so a whole fillet column shifts rigidly
-// the widen is `bigGoalMult` at the mouth inner edge (|z|<=goalHalf) easing to 1 at the outer wall, gated to the goal region in x (faded out `bigGoalReach` into the field); pure z, UVs untouched
-// called once per arena GLB mesh: precomputes per-vertex z deltas to a fully-open right (dR) and left (dL) mouth, so the per-frame blend is cheap
+// _GOAL_SLIDE gives travel in units of the change in goal half-width.
+// Older GLBs fall back to estimating travel from the nearest wall lip.
 function registerArenaMorph(root){
  const gh=F.goalHalf,M=PHY.bigGoalMult,gl=F.L/2,hw=ARENA.width/2,reach=ARENA.bigGoalReach;
- // widen weight 0..1 for a column at (x>=0, az=|z| of its wall lip): zPin pins the outer wall, xNear gates to the goal
- const gate=(x,az)=>{
-  const zPin=clamp((hw-az)/(hw-gh),0,1);                 // 1 at/inside the mouth edge, 0 at the outer wall
-  const xNear=x>=gl?1:clamp((x-(gl-reach))/reach,0,1);   // 1 behind the line, 0 a `reach` into the field
-  return zPin*(xNear*xNear*(3-2*xNear));                 // smoothstep the x fade so the corner eases in
+ // Move the near fillet rigidly, then taper the travel to zero at the far rail.
+ const slide=(x,z)=>{
+  const xNear=clamp((x-gl+reach)/(reach-ARENA.creaseR),0,1);
+  const zPin=clamp((hw-Math.abs(z))/(hw-gh-ARENA.postR),0,1);
+  return clamp(z,-gh,gh)*(M-1)*zPin*xNear*xNear*(3-2*xNear);
  };
  root.traverse(c=>{
   if(!c.isMesh||!c.geometry||!c.geometry.attributes.position)return;
   const n=onm(c),pn=c.parent?onm(c.parent):'';
-  if(!(n.startsWith('arena_bowl')||pn.startsWith('arena_bowl')||n.startsWith('led')))return;
+  if(n.startsWith('rod_'))return; // Fixed bearing and stamina inserts are children of the bowl.
+  if(!(n.startsWith('arena_bowl')||pn.startsWith('arena_bowl')||n.startsWith('led')||n.startsWith('off_led_ring')))return;
   const pos=c.geometry.attributes.position,N=pos.count;
+  // Blender's signed travel is shared by UV splits, the lip, and every
+  // row of the fillet. The cabinet and hardware have zero travel.
+  const slideWeight=c.geometry.getAttribute('_goal_slide');
+  if(slideWeight){
+   const moving=[];
+   for(let i=0;i<N;i++)if(slideWeight.getX(i)!==0)moving.push(i);
+   if(!moving.length)return;
+   c.geometry.computeBoundingBox();
+   const box=c.geometry.boundingBox;
+   if(box.min.y<0&&box.max.y===ARENA.creaseR)root.userData.goalRamp=c;
+   const deckUV=box.min.y===box.max.y?c.geometry.attributes.uv:null;
+   const indices=Uint32Array.from(moving),rest=new Float32Array(indices.length);
+   for(let k=0;k<indices.length;k++)rest[k]=pos.getZ(indices[k]);
+   arenaMorph.push({o:c,pos,indices,rest,slideWeight,deckUV});
+   arenaMorphDirty=true;
+   return;
+  }
   const base=new Float32Array(N*3),dR=new Float32Array(N*3),dL=new Float32Array(N*3);
   for(let i=0;i<N;i++){const j=i*3,x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
    base[j]=x;base[j+1]=y;base[j+2]=z;
    // project this vert out to its column's wall lip (sd=0) so the fillet column shares one reference z
-   const lip=arenaProject(x,z,0,3),azR=Math.abs(lip.z);
-   dR[j+2]=lip.x>0?lip.z*(M-1)*gate( lip.x,azR):0;   // widen right mouth (+x half only) — uniform per column, x delta stays 0
-   dL[j+2]=lip.x<0?lip.z*(M-1)*gate(-lip.x,azR):0;   // widen left  mouth (−x half only)
+   const lip=arenaProject(x,z,0,3);
+   dR[j+2]=slide(lip.x,lip.z);dL[j+2]=slide(-lip.x,lip.z);
   }
+  // The ramp under the posts moves with them, without stretching the foot sockets.
+  c.geometry.computeBoundingBox();
+  const box=c.geometry.boundingBox;
+  if(box.min.y>=-.01&&box.min.y<.1&&box.max.y<F.wallH&&box.max.y>1)root.userData.goalRamp=c;
   const normals=prepareArenaNormals(c.geometry);
   const w={o:c,pos,base,dR,dL,N,normalBase:normals?new Float32Array(normals.array):null,sm:(n.startsWith('arena_bowl')||pn.startsWith('arena_bowl'))?arenaWeld(c.geometry,base,N):null};
-  arenaMorph.push(w); // Keep the authored shading until the shell actually deforms.
+  arenaMorphDirty=true;arenaMorph.push(w); // Keep the authored shading until the shell actually deforms.
  });
  console.log('arena shell morph: '+arenaMorph.length+' mesh(es)');
 }
-// per-frame blend: tR/tL are the eased 0..1 open amounts off the same multipliers as the frame/net (goalFrames[1]=right, [0]=left); only while opening/closing, one restore frame on settle
+// Refit the bowl only on a width change or a skin load.
 function arenaMorphUpdate(){
  if(!ARENA_ON||!arenaMorph.length)return;
  const M=PHY.bigGoalMult,den=(M-1)||1;
  const tR=clamp((goalFrames[1].scale.z-1)/den,0,1),tL=clamp((goalFrames[0].scale.z-1)/den,0,1);
  const active=tR>1e-4||tL>1e-4;
- if(!active&&!arenaMorphDirty)return;
+ if(!arenaMorphDirty&&arenaMorphUpdate.left===tL&&arenaMorphUpdate.right===tR)return;
+ arenaMorphUpdate.left=tL;arenaMorphUpdate.right=tR;
  for(let m=0;m<arenaMorph.length;m++){const w=arenaMorph[m],p=w.pos,b=w.base,dR=w.dR,dL=w.dL;
+  if(w.slideWeight){
+   // Only planar spans change length. Curved sections translate rigidly,
+   // so keep Blender's split normals, including at material boundaries.
+   for(let k=0;k<w.indices.length;k++){
+    const i=w.indices[k],t=p.getX(i)>0?tR:tL;
+    p.setZ(i,w.rest[k]+w.slideWeight.getX(i)*F.goalHalf*den*t);
+    if(w.deckUV)w.deckUV.setY(i,-p.getZ(i)/55); // Keep the planar walnut grain fixed in table space.
+   }
+   p.needsUpdate=true;
+   if(w.deckUV)w.deckUV.needsUpdate=true;
+   continue;
+  }
   for(let i=0;i<w.N;i++){const j=i*3;
    p.setXYZ(i,b[j]+dR[j]*tR+dL[j]*tL,b[j+1],b[j+2]+dR[j+2]*tR+dL[j+2]*tL);}
   p.needsUpdate=true;
   if(!active&&w.normalBase){const n=w.o.geometry.attributes.normal;n.array.set(w.normalBase);n.needsUpdate=true;}
   else if(w.sm)arenaSmoothNorm(w);else w.o.geometry.computeVertexNormals();
  }
- arenaMorphDirty=active;
+ arenaMorphDirty=false;
 }

@@ -2629,17 +2629,22 @@ function coverGap(k,m){
  return (x<m?s+(m-x)*(m-x):s)+AIC.cover.overlap*ov;
 }
 // best slide offsets for `mine` (one or both of keeper/DEF) with `hold`'s men fixed at offset ho; the result array is reused
-function coverFit(ox,oz,gx,mine,hold,ho){
+// the short line is held by a fitted rod (ws = its weight share), or by `hold` where it stands when ht (a human mate; a busy AI one never holds it); in a pair, handing it over costs short.swap, the mate crossing it short.side (both read off where the pair stands now)
+function coverFit(ox,oz,gx,mine,hold,ho,ws,ht){
  const CV=AIC.cover,SH=CV.short,sh=SH&&SH.on,m=F.goalHalf*CV.mouth,n=mine.length,o=[0,0],bo=[0,0],gz=clamp(oz,-m,m);
+ let lh='',ch='';
+ const tag=()=>{let d=hold&&ht?shortOff(hold,ho,ox,oz,gx,gz,1e9):1e9,jh=-1;for(let j=0;j<n;j++){const e=shortOff(mine[j],o[j],ox,oz,gx,gz,1e9);if(e<d){d=e;jh=j;}}
+  ch=n>1&&jh>=0?mine[jh].role+(shortSide(mine[1-jh],o[1-jh],ox,oz,gx,gz)<0?'-':'+'):'';return d;};
  const cost=()=>{
   let k=hold?coverMen(hold,ho,ox,oz,gx,0):0;
   for(let j=0;j<n;j++)k=coverMen(mine[j],o[j],ox,oz,gx,k);
   let c=coverGap(k,m);
   for(let j=0;j<n;j++)c+=CV.travel*Math.abs(o[j]-mine[j].target);
-  if(sh){let d=hold?shortOff(hold,ho,ox,oz,gx,gz,1e9):1e9;for(let j=0;j<n;j++)d=shortOff(mine[j],o[j],ox,oz,gx,gz,d);c+=shortCost(d,SH.cover);}
+  if(sh){c+=shortCost(tag(),SH.cover*(ws==null?1:ws));if(lh&&ch)c+=ch[0]!==lh[0]?SH.swap:ch!==lh?SH.side:0;}
   return c;
  };
  const m0=mine[0].maxOff,m1=n>1?mine[1].maxOff:0,st=CV.grid,p=[0,0];
+ if(sh&&n>1){o[0]=clamp(mine[0].target,-m0,m0);o[1]=clamp(mine[1].target,-m1,m1);tag();lh=ch;}
  let best=1e9;
  for(let a=-m0;a<=m0+1e-6;a+=st){o[0]=a;
   for(let b=-m1;b<=m1+1e-6;b+=st){o[1]=b;const c=cost();if(c<best){best=c;bo[0]=a;bo[1]=b;}}
@@ -2727,7 +2732,7 @@ function coverSlide(r,uSeat){return uSeat?1:(r.cvOn&&!r.act&&r.kickT<0?AIC.cover
 function calmK(r,b){
  const CM=AIC.calm;
  if(!CM||!CM.on||!b)return 0;
- const dir=r.team===0?1:-1,rel=(b.m.position.x-r.x)*dir,d=Math.abs(rel),R=rel<0?CM.behind:S.lastTouch===r.team?CM.own:CM.ahead;
+ const dir=r.team===0?1:-1,rel=(b.m.position.x-r.x)*dir,d=Math.abs(rel),R=rel<0?CM.behind:S.lastTouch===r.team?CM.own:CM.guard&&(r.role==='GK'||r.role==='DEF')?CM.guard:CM.ahead;
  let c=clamp((d-R[0])/(R[1]-R[0]),0,1);
  const cl=-Math.sign(rel)*b.v.x*dir;                 // >0 = closing on the rod
  if(c>0&&cl>0)c*=clamp((d/cl-CM.t[0])/(CM.t[1]-CM.t[0]),0,1);
@@ -2793,6 +2798,13 @@ function shortOff(r,o,bx,bz,gx,gz,d){
  const zl=bz+(gz-bz)*t;
  for(let i=0;i<r.baseZ.length;i++)if(manLive(r,i))d=Math.min(d,Math.abs(zl-r.baseZ[i]-o));
  return d;
+}
+// which side of its own short-line point the rod's nearest live man stands (signed u; 0 off the line's span)
+function shortSide(r,o,bx,bz,gx,gz){
+ const t=(r.x-bx)/(gx-bx||1e-3);if(t<=0||t>1)return 0;
+ const zl=bz+(gz-bz)*t;let d=1e9;
+ for(let i=0;i<r.baseZ.length;i++)if(manLive(r,i)){const e=r.baseZ[i]+o-zl;if(Math.abs(e)<Math.abs(d))d=e;}
+ return d<1e8?d:0;
 }
 function shortCost(d,w){return d<1e8?w*Math.max(0,d-AIC.cover.short.tol):0;}
 // best slide offsets for `mine` against every shot the hold can become, weighted; the other rows stand where they are
@@ -2936,34 +2948,46 @@ function readTick(dt){
  }
 }
 // z this keeper/DEF man takes to share the goal with its mate; NaN when this rod is the one playing the ball (or has no mate to share with)
-// the DEF only covers while the ball is out in front of it (or a hold ahead is read: read.defAhead): a ball at or behind it is its to play, so it stays on the ball's z
+// the DEF covers once the ball is cover.defAhead out in front of it (an ATT's hold sits 11-16 ahead); nearer, or behind, it is its to play, so it stays on the ball's z
 function coverZ(r,bzp,relFront,dt){
- const CV=AIC.cover,E=AIC.defend.engage,dir=r.team===0?1:-1,gk=r.role==='GK',mate=coverMate(r);
+ const CV=AIC.cover,SH=CV.short,E=AIC.defend.engage,dir=r.team===0?1:-1,gk=r.role==='GK',mate=coverMate(r);
  if(!mate||mate.trnHidden){r.cvM=0;return NaN;}
  const g=gk?r:mate,d=gk?mate:r,bx=r.aiBX,gx=dir>0?-F.L/2:F.L/2;
- const relD=(bx-d.x)*dir,dEng=relD>E||readOff(d)!==undefined,gEng=(bx-g.x)*dir>E;
+ const relD=(bx-d.x)*dir,dEng=relD>CV.defAhead||readOff(d)!==undefined,gEng=(bx-g.x)*dir>E;
  const wide=r.cvW=gk&&Math.abs(r.aiBZ-clamp(r.aiBZ,g.baseZ[0]-g.maxOff,g.baseZ[0]+g.maxOff))>CV.gkWide;   // out beyond the keeper's slide: the DEF takes it, the keeper holds the goal
  if(gk?!gEng&&!wide:!dEng){r.cvM=0;return NaN;}
- const close=-r.aiBVX*dir,shot=clamp((close-CV.shotV[0])/(CV.shotV[1]-CV.shotV[0]),0,1),s=Math.max(clamp((relD-E)/CV.blend,0,1),shot),ox=lerp(d.x+dir*CV.nomAhead,bx,s),oz=bzp*lerp(CV.nomZ,1,s);   // real ball once it is out in front or flying at goal, else an assumed shot point
+ const close=-r.aiBVX*dir,shot=clamp((close-CV.shotV[0])/(CV.shotV[1]-CV.shotV[0]),0,1),s=Math.max(clamp((relD-CV.defAhead)/CV.blend+1,0,1),shot),ox=lerp(d.x+dir*CV.nomAhead,bx,s),oz=bzp*lerp(CV.nomZ,1,s);   // real ball once it is out in front or flying at goal, else an assumed shot point
  const pair=dEng&&gEng&&!isUserRod(mate)&&!mate.act&&!mate.force&&isActiveRod(mate),mode=pair?2:1;
  if(r.cvM!==mode||(r.cvT-=dt)<=0){
   r.cvM=mode;r.cvT=CV.every;
-  if(pair){const o=coverFit(ox,oz,gx,[g,d]);g.cvO=o[0];d.cvO=o[1];mate.cvM=2;mate.cvT=CV.every;}
-  else r.cvO=coverFit(ox,oz,gx,[r],mate,isUserRod(mate)?mate.offset:mate.target)[0];
+  if(pair){const o=coverFit(ox,oz,gx,[g,d],null,0,s);g.cvO=o[0];d.cvO=o[1];mate.cvM=2;mate.cvT=CV.every;}
+  else r.cvO=coverFit(ox,oz,gx,[r],mate,mate.offset,s,isUserRod(mate)&&(!gk||dEng))[0];   // a mate off the plan counts where it stands, not where it is heading
  }
- const ro=readOff(r),co=ro===undefined?r.cvO:ro;   // a read hold: stand against the shots it can become (CONFIG.ai.read)
+ const ro=readOff(r);let co=ro===undefined?r.cvO:ro;   // a read hold: stand against the shots it can become (CONFIG.ai.read)
+ // the short line from a real shot point: a keeper whose DEF is not on it right now stands on it
+ if(gk&&ro===undefined&&SH&&SH.on&&s>0.5){
+  const m=F.goalHalf*CV.mouth,gz=clamp(oz,-m,m),t=(r.x-ox)/((gx-ox)||1e-3);
+  if(t>0&&t<=1&&shortOff(d,d.offset,ox,oz,gx,gz,1e9)>SH.back){const lo=oz+(gz-oz)*t-r.baseZ[0];co=clamp(clamp(co,lo-SH.tol,lo+SH.tol),-r.maxOff,r.maxOff);}
+ }
  let z;
  if(gk)z=r.baseZ[0]+co;
  else{
   const mi=coverMan(r,co,ox,oz,gx);
-  r.aiMan=mi;                                   // man selection keeps this man, so the rod lands on the fitted offset
+  r.aiMan=r.cvMan=mi;                           // man selection keeps this man, so the rod lands on the fitted offset
   z=r.baseZ[mi]+co;
  }
- const iz=bzp*(1-clamp((r.x-bx)/((gx-bx)||1e-3),0,1)),Rb=coverReach(r,relFront),R=gk&&!dEng?(wide?lerp(CV.reachMax,Rb,shot):Math.min(Rb,CV.playReach)):Rb;   // a wide ball is no reason to stay on its line, unless it is flying at the goal
- const cz=iz+clamp((z-iz)*CV.mix,-R,R);
+ // the line a rod falls back to as the ball nears: to the goal centre for a ball at rest, the ball's own line for one flying at goal (not one going past the post)
+ const iz=bzp*(1-clamp((r.x-bx)/((gx-bx)||1e-3),0,1));
+ let ln=iz,zc=0,fo=0;
+ if(shot>0){
+  const k=r.aiBVZ/r.aiBVX*DIFFS[teamDiff(r.team)].pred*stPred(r),zg=r.aiBZ+k*(gx-bx);   // its read of the shot along the heading it sees: where it crosses the goal line, and this rod
+  zc=r.aiBZ+k*(r.x-bx);fo=clamp((F.goalHalf+BALL_R+CV.gkPost-Math.abs(zg))/CV.gkPost,0,1);
+  ln=lerp(iz,bzp,shot*fo);
+ }
+ const Rb=coverReach(r,relFront),R=gk&&!dEng?(wide?lerp(CV.reachMax,Rb,shot):Math.min(Rb,CV.playReach)):Rb;   // a wide ball is no reason to stay on its line, unless it is flying at the goal
+ const cz=ln+clamp((z-ln)*CV.mix,-R,R);
  if(!gk||!(shot>0)||!CV.gkFollow)return cz;
- const k=r.aiBVZ/r.aiBVX*DIFFS[teamDiff(r.team)].pred*stPred(r),zc=r.aiBZ+k*(r.x-bx),zg=r.aiBZ+k*(gx-bx);   // its read of the shot along the heading it sees: where it crosses this rod, and the goal line
- return lerp(cz,zc,shot*CV.gkFollow*clamp((F.goalHalf+BALL_R+CV.gkPost-Math.abs(zg))/CV.gkPost,0,1));   // a shot going in: the keeper goes for it
+ return lerp(cz,zc,shot*CV.gkFollow*fo);   // a shot going in: the keeper goes for it
 }
  function aiUpdate(dt){
   recordBalls();               // snapshot every ball's true state this step so rods can read it delayed
@@ -3063,7 +3087,7 @@ function coverZ(r,bzp,relFront,dt){
   if(cvz===cvz){
    r.cvOn=true;
    const cmt=r.aiIQ||r.cvW||(CV.short&&byTeam(CV.short.commit,r.team)&&readOff(r)!==undefined);   // a keeper never half-chases a ball it can't reach, nor half-holds a read fit
-   pz=lerp(cbz+r.aiErr*eK,cvz,cmt?1:CV.dumbBias);   // cover: split the mouth with the other of keeper/DEF
+   pz=lerp(cbz+r.aiErr*eK,cvz,cmt?1:CV.dumbBias[teamDiff(r.team)]);   // cover: split the mouth with the other of keeper/DEF
   }else if(DEF.on && (r.role==='GK'||r.role==='DEF') && bp0.y<AIC.lowY && relFront>DEF.engage){
    // --- defending an incoming ball ---
    // sit on the ball-to-own-goal line so GK and DEF cover the shot at two depths
@@ -3243,7 +3267,8 @@ function coverZ(r,bzp,relFront,dt){
   // --- man selection ---
   // always runs so the rod is already at the strike z; removed men are skipped
   let bi=-1,bo=0,be=1e9;
-  if(foreD(r))[bi,bo]=foreMan(r,pz,tta>0?tta:AIC.foresee.pick.T0);   // the man who can get there (CONFIG.ai.foresee.pick)
+  if(r.cvOn&&r.role==='DEF'&&r.cvMan>=0&&manLive(r,r.cvMan)){bi=r.cvMan;bo=clamp(pz-r.baseZ[bi],-r.maxOff,r.maxOff);}   // a covering DEF stands the man the fit shaded with (the other one is 24 u of slide away)
+  else if(foreD(r))[bi,bo]=foreMan(r,pz,tta>0?tta:AIC.foresee.pick.T0);   // the man who can get there (CONFIG.ai.foresee.pick)
   else for(let i=0;i<r.baseZ.length;i++){
    if(!manLive(r,i))continue;
    const off=clamp(pz-r.baseZ[i],-r.maxOff,r.maxOff);

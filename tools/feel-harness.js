@@ -278,7 +278,7 @@ function hookSuite(){
  ok(FL.split('S.timeScale=gs;').length===3,'both goal phases take feelGoalScale');
  ok(FL.includes('if(typeof feelReset===\'function\')feelReset();'),'a match start resets');
  ok(AU.includes('l.g.gain.setTargetAtTime(P.lvl*P.w[i]*l.v*this.vol*dm,t,gl)')&&AU.includes("vol:(a||1)*(1-this.dkLvl())"),'loops and bumps duck');
- ok(H.includes("'js/boost.js','js/feel.js',"),'index.html loads js/feel.js');
+ ok(H.indexOf("'js/feel.js',")>H.indexOf("'js/boost.js',")&&H.indexOf("'js/boost.js',")>=0,'index.html loads js/feel.js');
 }
 
 function run(src){const X=boot(src);if(!FC)FC=JSON.parse(JSON.stringify(X.FEEL));pass=0;fail=0;fails.length=0;hitSuite(X);goalSuite(X);poseSuite(X);camSuite(X);hookSuite();return {pass,fail,fails:fails.slice()};}

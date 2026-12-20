@@ -1,5 +1,5 @@
 // harness for the MOON BASE room: the shipped GLB, its config entry and the build script's hold on the owner's hand edits. Run: node tools/moon-harness.js
-// must hold: the encoded GLB is KTX2-only and light-free, one blended material (the dome glass), opaque ones single-sided but the flag (cloth, seen from both sides), every prop material wearing a surface set (normal + metallic-roughness maps, three sets shared) and the floor and wall their own, the light bake on the floor, wall, props and terrain (COLOR_0), the floor and terrain face up and the wall ring faces out of its solid, no runaway vertex (the frame's even offset threw two ~8 km out), it is inside the texture, triangle and mesh budget; the owner's edits survive: the flag wears the logo render, the steel stays near-mirror, the steel kick ring runs round the wall base; the build reads its shapes from the hand-edited .blend and never saves over it; all six sky faces ship; the room's authored lights fit the pool
+// must hold: the encoded GLB is KTX2-only and light-free, one blended material (the dome glass), opaque ones single-sided except the flag and original cardboard flaps, every prop material wearing a surface set (normal + metallic-roughness maps, three sets shared) and the floor and wall their own, the light bake on the floor, wall, props and terrain (COLOR_0), the floor and terrain face up and the wall ring faces out of its solid, no runaway vertex (the frame's even offset threw two ~8 km out), it is inside the texture, triangle and mesh budget; the owner's edits survive: the flag wears the logo render, the steel stays near-mirror, the steel kick ring runs round the wall base; the build reads its shapes from the hand-edited .blend and never saves over it; all six sky faces ship; the room's authored lights fit the pool
 'use strict';
 const fs=require('fs'),path=require('path');
 const ROOT=path.resolve(__dirname,'..');
@@ -44,8 +44,8 @@ function editVerts(j,bin,name,pass,fn){
   for(let k=0;k<a.count;k++){const o=off+k*stride,v=[0,1,2].map(c=>bin.readFloatLE(o+c*w));if(pass(v)){const nv=fn(v);nv.forEach((x,c)=>bin.writeFloatLE(x,o+c*w));}}}
 }
 const roomBlock=src=>{const a=src.indexOf('\n   moon:{\n'),b=src.indexOf('\n  },',a);if(a<0||b<0)throw new Error('ANCHOR LOST: moon room block');return src.slice(a,b);};
-const PROPS=/^moon_(steel|kick|visor|panel|door|tank|suitwhite)$/;
-const BAKED=['floor','wall','steel','kick','panel','door','tank','suitwhite','visor','terrain'];
+const PROPS=/^moon_(steel|kick|panel|door|tank|suitwhite)$/;
+const BAKED=['floor','wall','steel','kick','panel','door','tank','suitwhite','terrain','voidcrate'];
 
 /* ---- 1. the shipped files ----------------------------------------------- */
 function assetSuite(cfgSrc,tweak){
@@ -68,9 +68,13 @@ function assetSuite(cfgSrc,tweak){
   const blend=(j.materials||[]).filter(m=>m.alphaMode==='BLEND');
   t(blend.length===1&&blend[0].name==='moon_glass','exactly one transparent material: the dome glass',blend.map(m=>m.name).join());
   const two=(j.materials||[]).filter(m=>m.alphaMode!=='BLEND'&&m.doubleSided).map(m=>m.name);
-  t(two.length===1&&two[0]==='moon_flag','every opaque material is single-sided but the flag (cloth, seen from both sides)',two.join());
+  t(two.length===2&&two.includes('moon_flag')&&two.includes('moon_voidcrate'),'only the flag and original Void cardboard flaps are two-sided',two.join());
   const props=(j.materials||[]).filter(m=>PROPS.test(m.name)),bare=props.filter(m=>!m.normalTexture||!(m.pbrMetallicRoughness||{}).metallicRoughnessTexture);
-  t(props.length===7&&!bare.length,'every prop material wears a surface set (normal + metallic-roughness maps, not flat roughness)',props.length+' materials; bare: '+bare.map(m=>m.name).join());
+  t(!prims(j,'room_moon_visor'),'the Moon bench no longer includes helmet visors');
+  const crates=prims(j,'room_moon_voidcrate')||[];
+  const crateTris=crates.reduce((n,p)=>n+j.accessors[p.indices??p.attributes.POSITION].count/3,0);
+  t(crateTris===1930&&!!M('voidcrate')?.pbrMetallicRoughness?.baseColorTexture,'the bench uses both original textured Void crate meshes',crateTris);
+  t(props.length===6&&!bare.length,'every prop material wears a surface set (normal + metallic-roughness maps, not flat roughness)',props.length+' materials; bare: '+bare.map(m=>m.name).join());
   const srcOf=ti=>{const T=j.textures[ti];return T.source!==undefined?T.source:((T.extensions||{}).KHR_texture_basisu||{}).source;};
   const nSrc=new Set(props.filter(m=>m.normalTexture).map(m=>srcOf(m.normalTexture.index)));
   t(nSrc.size===3,'the props share three surface sets (steel, paint, plastic)',nSrc.size+' normal maps');
@@ -146,7 +150,7 @@ function mutate(src,from,to){if(!src.includes(from))throw new Error('MUTATION AN
 const MUT=[
  ['config points at a sky that is not there','cfg',"sky:{src:'assets/rooms/moon/sky/moon'}","sky:{src:'assets/rooms/moon/sky/nothing'}"],
  ['a dir light in the pool (the sun is rooms.moon.dir)','cfg',"{type:'spot', pos:[0,55,8], look:[0,0,0], color:0xf9fbfb","{type:'dir', pos:[0,55,8], look:[0,0,0], color:0xf9fbfb"],
- ['a fill light casts shadows','cfg','penumbra:0.8},\n        {type:\'spot\', pos:[54,46,-22]', 'penumbra:0.8, shadow:true},\n        {type:\'spot\', pos:[54,46,-22]'],
+ ['a fill light casts shadows','cfg','penumbra:0.8, shadow:false},\n        {type:\'spot\', pos:[54,46,-22]', 'penumbra:0.8, shadow:true},\n        {type:\'spot\', pos:[54,46,-22]'],
  ['the bake sun moves away from the live sun','py','SUN_DIR  = (-0.8, 0.72, 0.35)','SUN_DIR  = (-0.8, 0.42, 0.35)'],
  ['the build saves over the owner\'s .blend','py',"save_as_mainfile(filepath=os.path.join(BUILD, 'moon_room.blend'))","save_as_mainfile(filepath=os.path.join(BUILD, 'moon_base.blend'))"],
  ['the build regenerates the shapes itself','py',"with bpy.data.libraries.load(GEO_SRC, link=False)","with bpy.data.libraries.load(OTHER, link=False)"],

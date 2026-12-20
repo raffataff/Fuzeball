@@ -122,7 +122,7 @@ function trialStart(id){
 function trialHint(){
  const H=bindHintRods(true,true);
  return [[bindJoin([bindHint('retry','retry'),'[ESC] pause']),H.act,bindJoin([H.mod,H.sw])].filter(Boolean).join('\n'),
-  '{VIEW} retry · {START} pause\n{A} pass · {RT}+{A} shot · {X} raise · {LB} {RB} switch rod'];
+  '{VIEW} retry · {START} pause\n{A} pass · {RT}+{A} shot · {X} raise · {LB} {RB} switch rod\n{LT} touch · {LT}+{X} pin · {LT}+{A} forward pin'];
 }
 // end of trainingEnter: a queued trial takes over the sandbox; true if it did (training.js skips its toast)
 function trialArm(){

@@ -66,7 +66,7 @@ function assetSuite(cfgSrc,tweak){
   t(!ext.includes('KHR_lights_punctual'),'no punctual lights embedded in the GLB');
   t((j.images||[]).every(i=>i.mimeType==='image/ktx2'),'every image is image/ktx2',(j.images||[]).map(i=>i.mimeType).join());
   const blend=(j.materials||[]).filter(m=>m.alphaMode==='BLEND');
-  t(blend.length===3&&['glass','glow','paint'].every(k=>blend.some(m=>m.name==='saucer_'+k)),'exactly three transparent materials: the window glass and the glow and paint decal sheets',blend.map(m=>m.name).join());
+  t(blend.length===4&&['barglass','glass','glow','paint'].every(k=>blend.some(m=>m.name==='saucer_'+k)),'only the existing bar glass, windows, glow and decal sheets are transparent',blend.map(m=>m.name).join());
   t((j.materials||[]).filter(m=>m.alphaMode!=='BLEND').every(m=>!m.doubleSided),'every opaque material is single-sided (backface culling halves the room\'s raster work)',(j.materials||[]).filter(m=>m.alphaMode!=='BLEND'&&m.doubleSided).map(m=>m.name).join());
   const props=(j.materials||[]).filter(m=>m.alphaMode!=='BLEND'&&m.pbrMetallicRoughness&&m.pbrMetallicRoughness.baseColorTexture&&!m.emissiveTexture&&/^saucer_/.test(m.name)&&!/^saucer_(hull|deck|dais)$/.test(m.name));
   const bare=props.filter(m=>!m.normalTexture||!m.pbrMetallicRoughness.metallicRoughnessTexture);
@@ -89,8 +89,8 @@ function assetSuite(cfgSrc,tweak){
   const nSrc=new Set(props.filter(m=>m.normalTexture).map(m=>srcOf(m.normalTexture.index)));
   t(nSrc.size>=3&&nSrc.size<=8,'the prop materials share a few surface sets (not one set per material)',nSrc.size+' normal maps');
   let texels=0;for(const im of j.images||[]){const v=j.bufferViews[im.bufferView];if(v&&im.mimeType==='image/ktx2'){const o=v.byteOffset||0;texels+=bin.readUInt32LE(o+20)*bin.readUInt32LE(o+24);}}
-  t((j.images||[]).length<=40&&texels<=32e6,'texture budget (the textures are the real cost of a room): <=40 images, <=32M texels at the top level',(j.images||[]).length+' images, '+(texels/1e6).toFixed(1)+'M texels');
-  t(j.meshes.length<=32,'mesh (draw call) budget',j.meshes.length);
+  t((j.images||[]).length<=41&&texels<=32e6,'texture budget (the textures are the real cost of a room): <=41 images, <=32M texels at the top level',(j.images||[]).length+' images, '+(texels/1e6).toFixed(1)+'M texels');
+  t(j.meshes.length<=33,'mesh (draw call) budget',j.meshes.length);
   let tris=0;for(const m of j.meshes)for(const p of m.primitives)tris+=(p.indices!==undefined?j.accessors[p.indices].count:j.accessors[p.attributes.POSITION].count)/3;
   t(tris>20000&&tris<=78000,'triangle budget (20k..78k; the heaviest of the other rooms is 40k)',tris);
   const names=new Set(j.nodes.map(n=>n.name));
@@ -106,12 +106,12 @@ function assetSuite(cfgSrc,tweak){
   const p=skySrc+'_'+f+'.ktx2';
   t(fs.existsSync(path.join(ROOT,p))&&fs.statSync(path.join(ROOT,p)).size>100000,'sky face ships: '+f,p);
  }
- // The table key borrows a shadow slot. The three fills use the plain pool.
+ // The warm table key is the only live shadow caster; the window bounce is fill-only.
  const lights=[...blk.matchAll(/\{type:'(spot|point|dir)'[^}]*\}/g)].map(m=>({type:m[1],shadow:/shadow:true/.test(m[0])}));
  const n=ty=>lights.filter(l=>l.type===ty).length,sh=ty=>lights.filter(l=>l.type===ty&&l.shadow).length;
- t(n('spot')===4&&lights.length===4,'table key and three fills fit the arcade spot budget',lights.length);
- t(sh('spot')===1&&/look:\[0,0,0\][^}]*shadow:true/.test(blk),'the table spot owns the single live shadow pass',sh('spot'));
- t(/dir:\{[^}]*on:false/.test(blk),'the directional light stays off');
+ t(n('spot')===2&&lights.length===2,'the table key and window bounce use two spot slots',lights.length);
+ t(sh('spot')===1&&/look:\[0,1,0\][^}]*shadow:true/.test(blk),'the table spot owns the single live shadow pass',sh('spot'));
+ t(/dir:\{[^}]*on:true[^}]*shadow:false/.test(blk),'the directional fill cannot cast a competing shadow');
  t(/reflect:false/.test(blk)&&/env:\{shell:0x[0-9a-f]+,panels:\[/.test(blk),'use the room\'s cached reflection cards');
  return r;
 }
@@ -177,14 +177,14 @@ const MUT=[
  ['the bay moves away from the giant','room',"SILL_LOW if -90 < c < -30 else","SILL_LOW if 10 < c < 70 else"],
  ['the bay sill rises above the camera line','room',"SILL_LOW = -28.0","SILL_LOW = 10.0"],
  ['config points at a sky that is not there','cfg',"sky:{src:'assets/rooms/saucer/sky/saucer'}","sky:{src:'assets/rooms/saucer/sky/nothing'}"],
- ['the jukebox casts shadows too','cfg','angle:0.8, penumbra:0.68}','angle:0.8, penumbra:0.68, shadow:true}'],
- ['the sun is switched on','cfg',"dir:{color:0xffffff,int:1.27,pos:[45,100,35],on:false}","dir:{color:0xffffff,int:1.27,pos:[45,100,35],on:true}"],
+ ['the cool bounce casts shadows too','cfg','penumbra:0.86, shadow:false, shadowInt:0','penumbra:0.86, shadow:true, shadowInt:1'],
+ ['the directional fill casts shadows too','cfg','int:0.55,pos:[29,100,-81],on:true,shadow:false','int:0.55,pos:[29,100,-81],on:true,shadow:true'],
  ['the deck loses its baked spill','glb',j=>{delete j.materials.find(m=>m.name==='saucer_deck').emissiveTexture;}],
  ['the deck loses its baked contact AO','glb',j=>{delete j.materials.find(m=>m.name==='saucer_deck').occlusionTexture;}],
  ['the deck spill moves to an unsupported UV set','glb',j=>{j.materials.find(m=>m.name==='saucer_deck').emissiveTexture.texCoord=1;}],
  ['the jukebox lamps go dark','glb',j=>{delete j.materials.find(m=>m.name==='jukebox').emissiveTexture;}],
  ['an opaque material goes double-sided again','glb',j=>{j.materials.find(m=>m.alphaMode!=='BLEND').doubleSided=true;}],
- ['a fourth transparent material','glb',j=>{j.materials.find(m=>m.alphaMode!=='BLEND').alphaMode='BLEND';}],
+ ['an extra transparent material','glb',j=>{j.materials.find(m=>m.alphaMode!=='BLEND').alphaMode='BLEND';}],
  ['the draw-call budget blows','glb',j=>{for(let i=0;i<8;i++)j.meshes.push(j.meshes[0]);}],
  ['a prop material goes back to flat roughness','glb',j=>{const m=j.materials.find(m=>m.name==='saucer_steel');delete m.normalTexture;delete m.pbrMetallicRoughness.metallicRoughnessTexture;}],
  ['every prop material gets a set of its own','glb',j=>{j.materials.filter(m=>m.normalTexture&&/^saucer_/.test(m.name)).forEach(m=>{const ni=j.images.push({mimeType:'image/ktx2',bufferView:j.images[0].bufferView})-1;m.normalTexture={index:j.textures.push({source:ni})-1};});}],

@@ -6,11 +6,14 @@
 const DEMO={
  wishlist:'',               // the Steam store page; '' until it is public (the button then reads COMING SOON TO STEAM)
  store:'fuzeball_demo_',    // localStorage prefix: the demo never reads or writes the full game's saves (same origin on localhost)
- tables:{classic:['wood','strike']},   // table id -> the skins kept
+ tables:{classic:['wood','strike','sundayLeague']},   // table id -> the skins kept
+ skinPitch:{sundayLeague:'cork'},   //
  rooms:['arcade'],
- players:['manLeo','alienZargon','womanSasha','manDeano','womanMaria','alienKodus','rocko','mechaMan'],   // the first two are the first boot's red and blue
+ league:{div:0,room:'arcade'},   // one season of this division only; every division and the cup play at its venue, in this room
+ players:['manTank', 'manLeo','alienZargon','womanSasha','womanMaria','alienKang','rocko','mechaMan'],   // the first two are the first boot's red and blue
  trials:['distro','lastline','longball','onetwo','snap','keeper','frame','wall','fullset'],
- locked:{btnLeague:'The Federation League',btnDaily:'The Daily Challenge'},   // home card id -> what the Full Game screen names
+ diffs:['rookie','pro'],    // AI difficulties offered; a saved one not listed plays the last
+ locked:{btnDaily:'The Daily Challenge'},   // home card id -> what the Full Game screen names
  full:null,                 // counts of the full game, taken from CONFIG before the cut
  first:false                // no demo save yet (set by demoApply)
 };
@@ -44,7 +47,12 @@ function demoApply(C){
   const T=C.tables[t];
   for(const s of Object.keys(T.skins))if(!keep.includes(s))delete T.skins[s];
   if(!T.skins[T.defSkin])T.defSkin=keep[0];
+  for(const s in DEMO.skinPitch)if(T.skins[s])T.skins[s].pitch=DEMO.skinPitch[s];
  }
+ const LD=C.league.divisions[DEMO.league.div];
+ const lv={table:LD.table,skin:LD.skin,room:DEMO.league.room,pitch:DEMO.skinPitch[LD.skin]||LD.pitch};   // the division's own pitch may be cut
+ for(const d of C.league.divisions)Object.assign(d,lv);
+ Object.assign(C.league.cup,lv,{pitches:[lv.pitch]});
  for(const r of Object.keys(C.rooms))if(!DEMO.rooms.includes(r))delete C.rooms[r];
  for(const k in C.themeToRoom)C.themeToRoom[k]=DEMO.rooms[0];
  const amb=C.audioMix.ambience&&C.audioMix.ambience.rooms;
@@ -67,6 +75,8 @@ function demoCfg(cfg){
  for(const t of Object.keys(cfg.skins||{}))if(!CONFIG.tables[t]||!CONFIG.tables[t].skins[cfg.skins[t]])delete cfg.skins[t];
  if(!CONFIG.pitches[cfg.pitch]){const T=CONFIG.tables[cfg.table],s=T.skins[cfg.skins[cfg.table]||T.defSkin];cfg.pitch=(s&&s.pitch)||Object.keys(CONFIG.pitches)[0];}
  if(DEMO.first&&DEMO.players[1]){cfg.modelRed=DEMO.players[0];cfg.modelBlue=DEMO.players[1];}
+ const D=DEMO.diffs,dOk=d=>D.includes(d)?d:D[D.length-1];
+ cfg.diffRed=dOk(cfg.diffRed);cfg.diffBlue=dOk(cfg.diffBlue);cfg.diff=cfg.diffRed;
 }
 
 // --- the Full Game screen and the locked home cards ---
@@ -78,7 +88,7 @@ function demoFullShow(what){
 function demoUi(){
  const F=DEMO.full||{},url=DEMO.wishlist;
  const lines=[
-  'The Federation League: build a club, climb the divisions, win the Champions Cup',
+  'The Federation League: season after season, up three divisions to the Champions Cup',
   'The Daily Challenge, a new trial every day',
   (F.trials||36)+' Skill Trials, every drill on every rod',
   (F.players||25)+' players from across the galaxy',
@@ -110,9 +120,21 @@ function demoUi(){
   if(!c.querySelector('.demoTag'))c.insertAdjacentHTML('beforeend','<span class="demoTag">FULL GAME</span>');
   c.onclick=()=>{Au.init();Au.ui();demoFullShow(DEMO.locked[id]);};
  }
+ demoLeague();
+ for(const id of ['setDiffRed','setDiffBlue']){const sel=$(id);if(sel)for(const o of [...sel.options])if(!DEMO.diffs.includes(o.value))o.remove();}
  const v=document.querySelector('.homeTicker i');if(v){v.textContent='DEMO';v.classList.add('demoVer');}
  document.title='Fuzeball Demo';
  // dev keys off: the C overlay, the kick log, free roam, the F3 profiler (reserved keys, so no binding is lost)
  toggleDebug=()=>{};cycleKickLog=()=>{};toggleFreeRoam=()=>{};togglePerf=()=>{};
+}
+// --- the league: one season of one division, no Champions Cup ---
+function demoLeague(){
+ const dv=$('lgSetupDiv');if(!dv||typeof openSetup!=='function')return;
+ const div=String(DEMO.league.div);
+ for(const o of [...dv.options])if(o.value!==div)o.remove();
+ const os=openSetup;openSetup=function(slot){os(slot);dv.value=div;};
+ const lock=(id,what)=>{const b=$(id);if(b)b.onclick=()=>{Au.ui();demoFullShow(what);};};
+ lock('lgNext','The next season');
+ lock('lgCup','The Champions Cup');lock('lgSECup','The Champions Cup');
 }
 if(typeof window==='object')window.addEventListener('load',()=>{try{demoUi();}catch(e){console.error('demo: ui',e);}});

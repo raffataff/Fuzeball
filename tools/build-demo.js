@@ -15,7 +15,7 @@ const TOP=['index.html','css','js','vendor','fonts','assets','favicon.ico','favi
 const REG=['assets/tables/','assets/rooms/','assets/pitches/','assets/renders/','assets/audio/music/'];
 // files the game no longer loads (kept in assets/ as masters)
 const UNUSED=['assets/fuzeball_render_tc_cycles_2K.png'];
-const SKIP=/\.(blend\d?|psd|kra|xcf)$/i;
+const SKIP=/\.(blend\d?|psd|kra|xcf|bak)$/i;
 // itch's HTML5 limits: files in the zip, unpacked bytes, one file
 const ITCH={files:1000,bytes:500*1024*1024,file:200*1024*1024};
 
