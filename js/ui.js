@@ -21,7 +21,7 @@ function bindUI(){
  $('setDiffRed').value=cfg.diffRed;$('setDiffBlue').value=cfg.diffBlue;$('setGoals').value=cfg.goals;$('setGameTime').value=String(cfg.gameTime||0);$('setRoom').value=cfg.room;$('setReflect').checked=cfg.reflections;
  $('setTable').value=cfg.table||'classic';
  refreshSkinSelect();
- $('setSpecial').checked=cfg.special;$('setPower').checked=cfg.power;$('setReplay').checked=cfg.replay;
+ $('setSpecial').checked=cfg.special;$('setPower').checked=cfg.power;if($('setFuze'))$('setFuze').checked=cfg.fuze!==false;$('setReplay').checked=cfg.replay;
  $('setAuto').checked=cfg.auto;
  $('nameRed').value=cfg.redName;$('nameBlue').value=cfg.blueName;
  $('nameRed').maxLength=$('nameBlue').maxLength=CONFIG.control.nameMaxLength;
@@ -50,6 +50,7 @@ function bindUI(){
    venueLoad(d=>{if(typeof drawField==='function')drawField(d);else d();},{label:'LOADING PITCH'});saveCfg();};
  $('setSpecial').onchange=e=>{cfg.special=e.target.checked;saveCfg();};
  $('setPower').onchange=e=>{cfg.power=e.target.checked;saveCfg();};
+ if($('setFuze'))$('setFuze').onchange=e=>{cfg.fuze=e.target.checked;saveCfg();};
  $('setReplay').onchange=e=>{cfg.replay=e.target.checked;saveCfg();};
  $('setAuto').onchange=e=>{cfg.auto=e.target.checked;saveCfg();};
  // the roster header picks the name up on its own next tick (rosSig diff)

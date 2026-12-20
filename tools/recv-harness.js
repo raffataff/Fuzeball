@@ -352,7 +352,16 @@ RD.maxBall=0;
   X.clearRodAI(r);
   ok('a player taking a ready rod takes the receiving state with it (nothing stale to come back to the AI)',r.act===null&&r.rvReady===false&&r.rvUntil===0);
   const w=world(X);X.recvArm(w.from,{x:-7.5,z:12});X.clearRodAI(w.r);
-  ok('…and a pass armed for it',w.r.rvUntil===0);}
+  ok('…and a pass armed for it',w.r.rvUntil===0);
+  const fw=world(X);fw.r.angle=RV.angle;fw.r.fwdOut=false;X.clearRodAI(fw.r);
+  ok('a rod taken in the AI\'s forward pose comes down guarded, as from the player\'s own forward pin (r.fwdOut)',fw.r.fwdOut===true);
+  const fb=world(X);fb.blue.angle=-RV.angle;fb.blue.fwdOut=false;X.clearRodAI(fb.blue);
+  ok('…for either team',fb.blue.fwdOut===true);
+  const dn=world(X);dn.r.angle=0;dn.r.fwdOut=false;X.clearRodAI(dn.r);
+  const bk=world(X);bk.r.angle=-1.0;bk.r.fwdOut=false;X.clearRodAI(bk.r);
+  ok('…not one at rest or raised back',dn.r.fwdOut===false&&bk.r.fwdOut===false);
+  const sw=world(X);sw.r.angle=RV.angle;sw.r.kickT=0.05;sw.r.fwdOut=false;X.clearRodAI(sw.r);
+  ok('…nor one mid-swing (the swing has the leg)',sw.r.fwdOut===false);}
  // ---- a ball on its way is not met by a lift ---------------------------------------------------------------------------------
  {const mk=()=>{const {from,r}=world(X);X.recvReady(from,[{rod:r,man:2,z:0,score:5}]);X.recvStart(r);X.recvStep(r,null,D,dt);return r;};
   const lapse=(vx,y)=>{const r=mk();X.S.balls=vx==null?[]:[ball(X,-12.5,0,vx,0,y)];r.rvUntil=X.S.time+0.004;X.S.time+=0.008;X.recvStep(r,null,D,dt);return r;};
@@ -502,6 +511,10 @@ const MUT=[
  {n:'ending leaves the rod ready',part:'catch',from:'r.act=null;r.rvUntil=0;r.rvReady=false;r.rvRestT=0;r.aiMan=-1;',to:'r.act=null;r.rvUntil=0;r.rvRestT=0;r.aiMan=-1;'},
  {n:'a rod a player takes keeps its ready flag',part:'seat',from:'r.rvUntil=0;r.rvReady=false;',to:''},
  {n:'a rod a player takes keeps its arming',part:'seat',from:'r.rvUntil=0;r.rvReady=false;',to:'r.rvReady=false;'},
+ {n:'a rod taken in a forward pose drops unguarded',part:'seat',from:'r.angle*r.kickDir>W.outA)r.fwdOut=true;',to:'false)r.fwdOut=true;'},
+ {n:'…blue\'s forward pose reads as back',part:'seat',from:'r.angle*r.kickDir>W.outA)r.fwdOut=true;',to:'r.angle>W.outA)r.fwdOut=true;'},
+ {n:'…a rod at rest is guarded too',part:'seat',from:'r.angle*r.kickDir>W.outA)r.fwdOut=true;',to:'r.angle*r.kickDir>-9)r.fwdOut=true;'},
+ {n:'…a swing in flight is guarded',part:'seat',from:'if(W&&r.kickT<0&&r.angle',to:'if(W&&r.angle'},
  {n:'the foot reach is never asked',part:'catch',from:'if(!RD.feet)return false;',to:'return false;'},
  {n:'…the other team\'s rods count as the team\'s',part:'catch',from:'if(h.team!==r.team)continue;',to:''},
  {n:'…the heel is not in reach',part:'catch',from:'rel>=RD.ownBack&&rel<=RD.ownFront',to:'rel>=0&&rel<=RD.ownFront'},

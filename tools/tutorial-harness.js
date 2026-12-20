@@ -120,20 +120,20 @@ function suite(X,quiet){
 
  /* 3. text off the bindings */
  fresh(X);
- ok(/>R-CTRL</.test(X.tutText('[finesse]','kbm')),'finesse reads its default key');
+ ok(/>Q</.test(X.tutText('[finesse]','kbm')),'finesse reads its default key');
  ok(/>SPACE<.*tutKey m">LMB</.test(X.tutText('[kick]','kbm')),'kick reads its first key and its first mouse button');
- X.bindSet('finesse',['KeyZ']);ok(/>Z</.test(X.tutText('[finesse]','kbm'))&&!/R-CTRL/.test(X.tutText('[finesse]','kbm')),'a rebind is what the text says');
+ X.bindSet('finesse',['KeyZ']);ok(/>Z</.test(X.tutText('[finesse]','kbm'))&&!/>Q</.test(X.tutText('[finesse]','kbm')),'a rebind is what the text says');
  X.bindSet('kick',[]);ok(/UNBOUND/.test(X.tutText('[kick]','kbm')),'an unbound action says so');
- X.bindReset();ok(/>R-CTRL</.test(X.tutText('[finesse]','kbm')),'reset to defaults reads the defaults again');
- ok(/data-pad="LT"/.test(X.tutText('{LT}','pad'))&&!/R-CTRL/.test(X.tutText('{LT} [finesse]','pad')),'a pad lesson reads glyphs, never keys');
+ X.bindReset();ok(/>Q</.test(X.tutText('[finesse]','kbm')),'reset to defaults reads the defaults again');
+ ok(/data-pad="LT"/.test(X.tutText('{LT}','pad'))&&!/>Q</.test(X.tutText('{LT} [finesse]','pad')),'a pad lesson reads glyphs, never keys');
 
  // the live panel: rebuilt when a key moves, left alone when nothing changed
  fresh(X);L=arm(X,'adv','fwdPin');step(X,1/60);
  const tx=X.EL.tutTxt,w0=tx.writes;
- ok(/>R-CTRL</.test(tx.innerHTML),'the lesson panel shows the finesse key');
+ ok(/>Q</.test(tx.innerHTML),'the lesson panel shows the finesse key');
  step(X,1/60);step(X,1/60);ok(tx.writes===w0,'no rebind, no rewrite');
  X.bindSet('finesse',['KeyZ']);step(X,1/60);
- ok(/>Z</.test(tx.innerHTML)&&!/R-CTRL/.test(tx.innerHTML),'a key rebound mid-lesson shows on the next frame');
+ ok(/>Z</.test(tx.innerHTML)&&!/>Q</.test(tx.innerHTML),'a key rebound mid-lesson shows on the next frame');
  // the bottom hint: handed over once, again only when it changes
  const h0=X.HINTS.length;step(X,1/60);step(X,1/60);
  ok(X.HINTS.length===h0,'the bottom hint is not handed over again while it is the same');
@@ -150,11 +150,6 @@ function suite(X,quiet){
  ok(r.role==='ATT'&&b&&Math.abs(b.m.position.x-L.ball.x)<1e-9,'FORWARD PIN: the attack holds, the ball is down');
  r.pinB=b;r.pinFwd=false;ok(!X.tutCheck(L,r,X.S.seats[0]),'a back pin is not the forward pin');
  r.pinFwd=true;ok(X.tutCheck(L,r,X.S.seats[0]),'held under the forward leg: done');
- // receive: only the rod passed to holding it counts
- fresh(X);L=arm(X,'adv','recv');r=X.tutRod();
- ok(r.role==='MID'&&X.tutTo(L).role==='ATT','PASS AND RECEIVE: the midfield passes to the attack');
- r.pinB=X.S.balls[0];ok(!X.tutCheck(L,r,X.S.seats[0]),'the passer pinning it is not a receive');r.pinB=null;
- role(X,'ATT').pinB=X.S.balls[0];ok(X.tutCheck(L,X.tutRod(),X.S.seats[0]),'the attack has it on the pin: done');
  // pin pass: the passer pins first, then the receiver
  fresh(X);L=arm(X,'adv','pinPass');const mid=role(X,'MID'),att=role(X,'ATT');b=X.S.balls[0];
  att.pinB=b;ok(!X.tutCheck(L,X.tutRod(),X.S.seats[0]),'PIN PASS: the attack holding it without the midfield pinning it first is not it');att.pinB=null;
@@ -211,14 +206,14 @@ function suite(X,quiet){
  /* 6. setting a lesson up */
  fresh(X);role(X,'ATT').offset=7;role(X,'ATT').target=7;role(X,'ATT').pivot.position.z=7;L=arm(X,'adv','tictac');r=X.tutRod();
  ok(r.offset===0&&r.target===0&&r.pivot.position.z===0&&r.iOff===0&&r.iPrevOff===0,'a centre lesson starts its rod in the middle');
- fresh(X);role(X,'ATT').offset=7;role(X,'ATT').target=7;arm(X,'basic','pin');
+ fresh(X);role(X,'ATT').offset=7;role(X,'ATT').target=7;arm(X,'basic','raise');
  ok(role(X,'ATT').offset===7,'a basic lesson leaves the rod where it is');
- fresh(X);X.S.lastSwitch=X.S.time;arm(X,'adv','recv');
+ fresh(X);X.S.lastSwitch=X.S.time;arm(X,'adv','pinPass');
  ok(B.auto===true&&X.S.time-X.S.lastSwitch>X.C.control.autoDelay,'an auto lesson switches on its hand-over, at once');
  arm(X,'adv','tictac');ok(B.auto===false,'...and a lesson without it does not');
- arm(X,'adv','recv');X.tutExit();ok(B.auto===false&&X.S.tut===null,'leaving the tutorial lets go of it');
+ arm(X,'adv','pinPass');X.tutExit();ok(B.auto===false&&X.S.tut===null,'leaving the tutorial lets go of it');
  // the hand-over itself (input.js): the lesson's switch works whatever Options says
- fresh(X);L=arm(X,'adv','recv');X.cfg.auto=false;X.S.lastSwitch=-1e9;
+ fresh(X);L=arm(X,'adv','pinPass');X.cfg.auto=false;X.S.lastSwitch=-1e9;
  b=X.S.balls[0];b.m.position.x=role(X,'ATT').x-3;
  X.userControlUpdate(1/120);ok(X.tutRod().role==='ATT','with auto-switch off in Options, the lesson still hands the attack over');
  X.S.tut=null;X.S.seats[0].ctrl=0;X.userControlUpdate(1/120);ok(X.tutRod().role==='MID','...outside the tutorial it does not');
@@ -253,7 +248,6 @@ const muts=[
  ['tut','(Math.abs(vz)>=TUTC.ttV&&Math.abs(vz)>2*Math.abs(b.v.x))','(Math.abs(vz)>=TUTC.ttV)','a ball sent up the table is a touch'],
  ['tut','if(m>=0&&TUT.seen.indexOf(m)<0)TUT.seen.push(m);','if(m>=0)TUT.seen.push(m);','the walk counts pins, not men'],
  ['tut','case \'fwdPin\':return !!(r&&r.pinB&&r.pinFwd);','case \'fwdPin\':return !!(r&&r.pinB);','a back pin passes the forward pin'],
- ['tut','case \'recv\':{const q=tutTo(L);','case \'recv\':{const q=r;','the passer pinning it passes the receive'],
  ['tut','return TUT.mark&&!!(q&&q.pinB);','return !!(q&&q.pinB);','the pin pass needs no pin'],
  ['tut','TUT.deadT>=(row?TUTC.rowIdle:2.5)','TUT.deadT>=2.5','a ball worked along the row is taken away'],
  ['tut','const h=tutHome(L),sp=','const h=tutRod(),sp=','a pass on its way is re-served once the seat moves on'],

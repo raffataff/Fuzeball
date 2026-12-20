@@ -221,6 +221,10 @@ function reditTabProps(w){
 function reditTabLights(w){
  const list=reditLights();
  w.appendChild(reEl('h4',null,'add'));
+ if(typeof roomShadowPool!=='undefined'){
+  const n=roomShadowPool.point.length;
+  w.appendChild(reEl('div','reMuted','Point-light shadow slots: '+n+'. Extra point lights are fill only.'));
+ }
  const add=reBtnRow();
  [['point','+ point'],['spot','+ spot'],['dir','+ dir']].forEach(t=>{
   const b=reEl('button',null,t[1]);b.title='Place a '+t[0]+' light above where the camera is looking';
@@ -429,6 +433,17 @@ function reditSyncSel(){
  if(RE.sel.kind==='baked')return reditSelBaked(w);
  return reditSelProp(w);
 }
+function reditShadowStatus(L){
+ const assigned=typeof applyAuthoredLights==='function'&&applyAuthoredLights.assigned;
+ if(!assigned||!assigned.has(L))return '';
+ const actual=assigned.get(L);
+ if(!actual)return 'Not rendered: the light pool is full.';
+ if(!L.shadow)return '';
+ if(!actual.castShadow)return 'Fill only: all '+(L.type||'point')+' shadow slots are in use.';
+ if(typeof renderer!=='undefined'&&renderer&&renderer.shadowMap?.enabled===false)
+  return 'Shadows are off in Display settings.';
+ return 'Shadow slot active.';
+}
 function reditSelLight(w){
  const list=reditLights(),L=list[RE.sel.i];
  if(!L){RE.sel=null;w.appendChild(reEl('div','reMuted','gone'));return;}
@@ -454,6 +469,8 @@ function reditSelLight(w){
   if(typeof shadowDirty==='function')shadowDirty();
   reditBackup();reditSync();},
   'One extra render pass per frame (SIX for a point light). Budget: CONFIG.render.roomLightPool.shadow'));
+ const status=reditShadowStatus(L);
+ if(status)w.appendChild(reEl('div','reMuted',status));
  if(L.shadow)w.appendChild(reSlider('shadow str',L.shadowInt===undefined?1:L.shadowInt,0,1,0.05,v=>{L.shadowInt=v;set();}));
  if(t!=='point'){
   const k=L.look||(L.look=[0,0,0]);

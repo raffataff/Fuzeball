@@ -61,20 +61,16 @@ function loadSkin(id,skinId,cb){
  const loader=newGLTF();
  const hook=gltf=>{
   try{
-   let hasFrame=false;
-   // pre-scan: a skin with goal_frame_l/r wins over the legacy goal_post/goal_crossbar, which are hidden below
-   let hasNewFrame=false;
-   gltf.scene.traverse(c=>{if(c.isMesh&&onm(c).startsWith('goal_frame'))hasNewFrame=true;});
    gltf.scene.traverse(c=>{
     if(!c.isMesh)return;
     c.castShadow=true;c.receiveShadow=true;
     c.userData.skinKey=key;                        // ownership stamp — read by disposeTableSkin's registry sweep
     const n=onm(c);
-    // The Silver Circuit halo is a transparent visual overlay, not a solid
-    // goal part: it must neither cast a rectangular shadow nor write depth.
-    if(n.startsWith('goal_frame_silver_halo_')){
-     c.castShadow=false;
-     (Array.isArray(c.material)?c.material:[c.material]).forEach(m=>{if(m){m.depthWrite=false;m.needsUpdate=true;}});
+    const part=n+' '+onm(c.parent);
+    // Keep the skin's mapped sleeve finish. Only the cabinet header and rear surround stay baked.
+    if(/\bgoal_(post|crossbar|frame)/.test(part)&&!/_header_|_outer_/.test(part)){
+     if(c.material.map&&c.material.normalMap)grp.userData.frameFinish=c.material;
+     c.visible=false;return;
     }
     if(n.startsWith('field'))c.visible=false;       // themed pitch plane stays instead
     else if(n.startsWith('led')){
@@ -82,13 +78,10 @@ function loadSkin(id,skinId,cb){
      else{ledMat=c.material;(skinLed[id]=skinLed[id]||{})[skinId]=c.material;} // LED fx follow other tables
     }
     else if(n.startsWith('goal_net'))c.visible=false;                            // keep the built-in diamond net
-    else if(/^(goal_post|goal_crossbar)/.test(n)){hasFrame=true;if(hasNewFrame)c.visible=false;} // legacy posts/crossbar: count as a custom frame but are hidden if goal_frame_l/r is present
-    else if(n.startsWith('goal_frame'))hasFrame=true;                            // custom posts: hide the primitive front frame
    });
-   (skinHasFrame[id]=skinHasFrame[id]||{})[skinId]=hasFrame;
    applyEmissiveStrength(gltf.scene);               // emissive strength the loader left in userData (none since r139)
    grp.add(gltf.scene);gltf.scene.updateMatrixWorld(true);
-   registerBigGoalMeshes(gltf.scene);               // wire baked frame + end-walls into the big-goal widen
+   registerBigGoalMeshes(gltf.scene,CONFIG.table,CONFIG.physics);
    registerRodHoles(gltf.scene,id,skinId);          // wire the rod-hole rings into the stamina readout
    if(T.collision==='bowl')registerArenaMorph(gltf.scene); // bowl shells open via SDF re-projection
    console.log(S.glb+' loaded ('+id+'/'+skinId+')');
@@ -112,16 +105,14 @@ function disposeTableSkin(id,skinId){
  if(!grp.children.length)return;   // sub-group exists but the GLB hasn't landed — leave the in-flight load alone
  const key=skinKey(id,skinId),mine=o=>o&&o.userData&&o.userData.skinKey===key;
  for(let gi=0;gi<2;gi++){
-  glbGoalGrow[gi]=glbGoalGrow[gi].filter(o=>!mine(o));
+  glbGoalGrow[gi]=glbGoalGrow[gi].filter(e=>!mine(e.o));
   glbGoalWall[gi]=glbGoalWall[gi].filter(e=>!mine(e.o));
  }
- glbGoalSplit=glbGoalSplit.filter(e=>!mine(e.o));
  if(typeof arenaMorph!=='undefined'){arenaMorph=arenaMorph.filter(e=>!mine(e.o));arenaMorphDirty=true;} // force one restore pass over what's left
  if(skinLed[id]&&skinLed[id][skinId]){
   if(ledMat===skinLed[id][skinId])ledMat=primLedMat;   // don't leave the LED fx driving a freed material
   delete skinLed[id][skinId];
  }
- if(skinHasFrame[id])delete skinHasFrame[id][skinId];
  if(skinRodHoles[id]&&skinRodHoles[id][skinId]){
   if(rodHoleMeshes===skinRodHoles[id][skinId])rodHoleMeshes=[];   // don't leave fx.js driving freed materials
   delete skinRodHoles[id][skinId];
@@ -158,26 +149,52 @@ function pruneRooms(keepRoom){
 // Back-compat shim (no in-tree caller): prune both axes at once.
 function pruneTableAssets(keepSkin,keepRoom){pruneSkins(keepSkin);pruneRooms(keepRoom);}
 
-// register a table GLB's goal parts for the big-goal widen: classify by world x, frames scale about z=0, end-walls pin the outer edge
-function registerBigGoalMeshes(root){
- const bb=new THREE.Box3();let nGrow=0,nWall=0;
+// Seat the cabinet against the outside tangent of the round frame. All GLB wall coordinates are baked.
+function registerBigGoalMeshes(root,field,physics){
+ const bb=new THREE.Box3(),hw=field.goalHalf,edge=hw+physics.postRad+.035,top=field.goalH+physics.postRad;
  root.traverse(c=>{
-  if(!c.isMesh||c.visible===false)return;  // skip the hidden legacy goal_post/goal_crossbar meshes
-  const n=onm(c),pn=c.parent?onm(c.parent):'';
-  const grow=/^(goal_post|goal_crossbar|goal_frame)/.test(n)||/^(goal_post|goal_crossbar|goal_frame)/.test(pn),
-        wall=n.startsWith('wall_end')||pn.startsWith('wall_end');
-  if(!grow&&!wall)return;
+  if(!c.isMesh||!c.visible)return;
+  const name=onm(c)+' '+onm(c.parent),wall=name.includes('wall_end'),header=name.includes('goal_frame_header');
+  const rim=name.includes('goal_frame_')&&name.includes('_outer_');
+  if(!wall&&!header&&!rim&&!name.includes('_goal_floor_'))return;
   bb.setFromObject(c);
-  if(grow){
-   if(bb.min.x<0&&bb.max.x>0){                      // one mesh spanning BOTH goals → split per-vertex by x-sign
-    glbGoalSplit.push({o:c,base:Float32Array.from(c.geometry.attributes.position.array)});nGrow++;return;}
-   const gi=bb.min.x+bb.max.x>0?1:0;glbGoalGrow[gi].push(c);nGrow++;return;   // single-goal frame: plain z-scale
+  const gi=bb.min.x+bb.max.x>0?1:0;
+  // Solar Forge projects the inner wall continuously across the fixed rail return.
+  const p=c.geometry.attributes.position,uv=c.geometry.attributes.uv;
+  const basalt=c.material.name==='Solar Forge | inner basalt wall';
+  function fitAtlas(){
+   if(!basalt)return;
+   for(let i=0;i<p.count;i++){
+    const dz=p.getZ(i)*(c.scale.z-1)+c.position.z;
+    uv.setX(i,uv.getX(i)+(gi?-1:1)*dz*19.5/4096);
+   }
+   uv.needsUpdate=true;
   }
-  const gi=(bb.min.x+bb.max.x)/2>0?1:0;             // 0 = left goal (-x), 1 = right (+x) — matches goalFrames order
-  const near=Math.abs(bb.min.z)<Math.abs(bb.max.z);
-  glbGoalWall[gi].push({o:c,inner:near?bb.min.z:bb.max.z,outer:near?bb.max.z:bb.min.z,sgn:Math.sign(bb.min.z+bb.max.z)});nWall++;
+  if(wall){
+   const sgn=Math.sign(bb.min.z+bb.max.z),inner=sgn>0?bb.min.z:bb.max.z,outer=sgn>0?bb.max.z:bb.min.z;
+   const offset=sgn*(edge-hw);
+   c.scale.z=1-offset/(outer-inner);c.position.z=outer*(1-c.scale.z);
+   fitAtlas();glbGoalWall[gi].push({o:c,inner,outer,sgn,offset});
+   return;
+  }
+  if(header){
+   // Flatten the old arched soffit while keeping the engraved border above it at its original height.
+   const base=new THREE.Box3().setFromObject(c.parent).min.y;
+   for(let i=0;i<p.count;i++){
+    const y=p.getY(i);
+    if(y<top+1.5){
+     const low=top+.015+(y-base)*.08,t=Math.max(0,(y-top+.6)/2.1);
+     const ny=low+(top+1.5-low)*t;
+     if(basalt)uv.setY(i,uv.getY(i)-(ny-y)*19.5/768);
+     p.setY(i,ny);
+    }
+   }
+   p.needsUpdate=true;c.geometry.computeBoundingBox();c.geometry.computeBoundingSphere();
+  }else if(rim){
+   c.scale.y=(top+.13)/(bb.max.y-bb.min.y);c.position.y=-bb.min.y*c.scale.y;
+  }
+  c.scale.z=edge/hw;fitAtlas();glbGoalGrow[gi].push({o:c,rest:c.scale.z});
  });
- console.log('registerBigGoalMeshes: '+nGrow+' frame + '+nWall+' wall mesh(es) ('+glbGoalSplit.length+' split)');
 }
 
 // The lens mesh carries one stamina threshold per window. Older rings use world height.

@@ -618,7 +618,8 @@ function hudRender(rdt){
  HUD.bd=null;
  if(HUD.chromeA>0){
   const a=HUD.chromeA;
-  if(!S.trial){hudBoard(a);hudTabs(a,rdt);}
+  if(HUD.on&&cfg.kickGuide!==false&&S.phase==='play'&&!wk&&typeof hudKickGuide==='function')hudKickGuide(a);
+  if(!S.trial){hudBoard(a);if(S.fuze&&typeof fuzeHud==='function')fuzeHud(a);hudTabs(a,rdt);}
   hudChips(a,rdt);
   if(HUD.hint||HUD.hintP)hudHintDraw(a);
   hudPinHint(a,rdt);

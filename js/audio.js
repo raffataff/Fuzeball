@@ -171,10 +171,11 @@ const AU_UI={
  open: [[783.99,0,.08,.045,'w'],[880,0,.08,.04,'w']],
  error:[[293.66,0,.06,.07,'w'],[293.66,.08,.08,.06,'w']],
  start:[[587.33,0,.07,.045,'b'],[783.99,.045,.07,.045,'b'],[880,.09,.07,.045,'b'],[1174.66,.135,.35,.055,'b']]};
-// stingers: brass (two saws through an opening lowpass) and gold (bells), all resolving upward; note = [freq, start s, length s]
+// stingers: brass (two saws through an opening lowpass) and gold (bells), resolving upward but for lose; note = [freq, start s, length s]
 const AU_STING={
  goal:  {v:.05,brass:[[220,0,.1],[220,.13,.1],[146.83,.26,.95],[293.66,.26,.95],[392,.26,.95],[440,.26,.95]]},
  win:   {v:.045,brass:[[220,0,.13],[293.66,.15,.13],[392,.30,.13],[146.83,.45,1.5],[293.66,.45,1.5],[440,.45,1.5],[587.33,.45,1.5]]},
+ lose:  {v:.035,brass:[[293.66,0,.5],[220,.56,.18],[220,.75,.42],[196,1.2,.42],[174.61,1.65,.6],[164.81,2.28,.2],[146.83,2.5,1.8],[220,2.5,1.8],[174.61,2.5,1.8]]},
  trophy:{v:.045,bell:[[1174.66,0,1.4],[1567.98,.09,1.4],[1760,.18,1.6],[2349.32,.27,2]],brass:[[146.83,.27,1.4],[293.66,.27,1.4],[440,.27,1.4]]},
  medal: {v:.05,bell:[[1174.66,0,1.2],[1567.98,.08,1.2],[1760,.16,1.6]]},
  anthem:{v:.042,brass:[[293.66,0,.16],[293.66,.2,.1],[369.99,.34,.16],[440,.52,.34],[392,.9,.14],[369.99,1.06,.14],[146.83,1.24,2.2],[293.66,1.24,2.2],[369.99,1.24,2.2],[440,1.24,2.2],[587.33,1.24,2.2]],bell:[[1174.66,1.24,1.8]]}};
@@ -696,11 +697,12 @@ const Au={ctx:null,mg:null,cb:null,ub:null,mu:null,ab:null,sum:null,out:null,lim
  goalIn(src){if(this.ctx&&AUSND.ball_goal.on!==false)this.play('ball_goal',{src});},
  drop(src){if(this.ctx)this.play('ball_drop',{src});},
 
- // a stinger and the crowd's answer; kind: goal (also the replay freeze-frame), win (full time), trophy (league title, cup), medal (trial or tutorial finished)
+ // a stinger and the crowd's answer; kind: goal (also the replay freeze-frame), win / lose (full time), trophy (league title, cup), medal (trial or tutorial finished)
  goal(kind){if(!this.ctx)return;const k=AU_STING[kind]?kind:'goal';
   if(!this.play('sting_'+k))this.sting(k);
   if(k==='goal'){this.exc=1;this.react('roar');this.react('applause',1.1);}
   else if(k==='win'){this.exc=1;this.react('cheer');this.react('applause',.9);}
+  else if(k==='lose')this.react('applause',.6);
   else if(k==='trophy')this.react('applause',.4);},
  sting(k){const P=AU_STING[k],t=this.ctx.currentTime;if(!P||!this.vgate('sting',1.5))return;
   for(const n of P.brass||[])this.brass(n[0],t+n[1],n[2],P.v);

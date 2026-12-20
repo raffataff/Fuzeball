@@ -18,6 +18,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["tools/soundlab-server.js", "--port=8125"],
       "port": 8125
+    },
+    {
+      "name": "demo",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "http-server", "tools/build/demo/web", "-p", "8126", "-c-1", "--silent"],
+      "port": 8126
     }
   ]
 }

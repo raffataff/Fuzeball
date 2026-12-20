@@ -74,6 +74,7 @@ function kickRod(r, name, aimAt){
  r.msSw=false;                                     // match-stats shot latch: one attempt per swing (matchstats.js msContact)
  stExertKick(r);                                   // stamina channel B: the swing costs THIS rod (stats.js)
  msKick(r);                                        // matchstats.js: team + per-rod kick count
+ if(S.fuze)fuzeAiKick(r,name);                     // js/fuze.js: an AI team with a full meter may fuze this shot
 }
 function resetRodRotation(){
  for(const r of rods){

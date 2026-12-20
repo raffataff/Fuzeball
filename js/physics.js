@@ -74,6 +74,7 @@ function pinUpdate(){
      const floor=pinSurfaceY(p.x,p.z);
      if(floor===null||Math.abs(p.y-floor)>P.touch)continue;
     }
+    if(S.fuze)fuzePin(r,b);   // js/fuze.js: a pin off a moving ball
     r.pinB=b;r.pinAt=pa!=null?pa:r.angle;
     b.pinR=r;b.pinMan=i;b.pinDx=rel;b.pinDz=p.z-mz;
     b.v.set(0,0,r.vz);b.spin=0;b.pinVx=0;b.pinVz=r.vz;b.pinPx=p.x;b.pinPz=p.z;
@@ -85,11 +86,15 @@ function pinUpdate(){
  }
 }
 // distance from a man's foot box (collideRod's own shape) to a point; dn[0] = how far down the box-to-point direction points (1 = the point is straight below), dn[1] = how far the point is beyond the foot's side
-function footBoxD(r,p,mz,dn){
+function footBoxD(r,p,mz,dn,toe){
  const sa=Math.sin(r.angle),ca=Math.cos(r.angle),fx=r.x+sa*ARM*FOOT_T,fy=ROD_H-ca*ARM*FOOT_T,offy=FOOT_BOX_OFF.y*r.kickDir;
  const bcx=fx+FOOT_BOX_OFF.x*sa+offy*ca,bcy=fy-FOOT_BOX_OFF.x*ca+offy*sa,dxw=p.x-bcx,dyw=p.y-bcy,lz=p.z-mz;
  const lx=dxw*sa-dyw*ca,ly=dxw*ca+dyw*sa,c=footClamp(lx,ly,r.kickDir||1,_fbC);
- const cdx=lx-c[0],cdy=ly-c[1],cdz=lz-clamp(lz,-FOOT_BOX.z,FOOT_BOX.z);
+ let z=clamp(lz,-FOOT_BOX.z,FOOT_BOX.z);
+ if(toe&&toe.on&&footToeOut(toe,c[0],c[1]*r.kickDir,z)){
+  const t=footToeClamp(toe,lx,ly*r.kickDir,lz);c[0]=t[0];c[1]=t[1]*r.kickDir;z=t[2];
+ }
+ const cdx=lx-c[0],cdy=ly-c[1],cdz=lz-z;
  const d=Math.sqrt(cdx*cdx+cdy*cdy+cdz*cdz);
  dn[0]=d>1e-4?(cdx*ca-cdy*sa)/d:0;dn[1]=Math.abs(cdz);
  return d;
@@ -446,7 +451,7 @@ function capSpeed(b,r,sweet,in2){
  if(sweet)f+=C.sweet;
  if(r.shotOn)f+=C.shot*(r.shotPow-1);   // the swing's own power trim: a pass lowers the ceiling, a shot raises it
  if(r.kickStyle)f+=kickStyleCfg(r).cap||0;   // the swing's own ceiling (pin shot, snake): every contact of the swing, not just the first (which spends the trim)
- if(S.eff[r.team].boost>S.time&&boostSwing(r))f+=C.boost;
+ if(boostLive(r))f+=C.boost;
  if(b.fz>=1&&b.t.charge)f+=b.t.charge.cap;   // a fireball alight
  const cap=b.t.maxV*clamp(f,C.min,C.max),knee=cap*C.knee;
  if(sp2<=knee*knee)return true;
@@ -474,7 +479,7 @@ function manBlast(b,r,i,nx,ny,nz){
  const B=PWR.blast,s=b.bstR,v=b.v;
  if(!B.on||s===r||(!B.own&&s.team===r.team))return false;
  const sp=Math.hypot(v.x,v.y,v.z);
- if(sp<B.at*b.t.maxV||-(v.x*nx+v.y*ny+v.z*nz)<B.straight*sp)return false;
+ if(sp<(S.fuze&&b.fuR===s?CONFIG.fuze.blastAt:B.at)*b.t.maxV||-(v.x*nx+v.y*ny+v.z*nz)<B.straight*sp)return false;
  r.removedUntil[i]=S.time+B.out;(r.rmBlast||(r.rmBlast=[]))[i]=r.removedUntil[i];   // the replay tells a blast from a cannonball by this stamp
  if(r.pinB&&r.pinB.pinMan===i)pinRelease(r,true);
  v.x*=B.keep;v.y*=B.keep;v.z*=B.keep;
@@ -483,12 +488,14 @@ function manBlast(b,r,i,nx,ny,nz){
  if(typeof notice==='function')notice(B.label,1.2,'#fff04d');
  return true;
 }
+// a boosted strike: a picked-up boost, or an armed Fuze (js/fuze.js) on this rod
+function boostLive(r){return(S.eff[r.team].boost>S.time||(!!S.fuze&&fuzeArmed(r)))&&boostSwing(r);}
 // boost powers only a strike: a kick or a player shot while the leg turns forward, or the pad stick swinging it faster than kick.boostSwingW; a pin, tap, slide or bounce is an ordinary touch
 function boostSwing(r){
  const w=r.angVel*r.kickDir;
  return w>0&&(r.kickT>=0||r.shotOn||(r.padAngleOn&&r.pinMag==null&&w>KICK.boostSwingW));
 }
-function collideRod(b,r,pushLeft=Infinity){
+function collideRod(b,r,pushLeft=Infinity,preview=false){
  if(r.trnHidden)return pushLeft;
  const p=b.m.position;
 // ---- foot box (priority) ----
@@ -519,7 +526,7 @@ function collideRod(b,r,pushLeft=Infinity){
      if(dep<0){nx=r.kickDir;ny=0;nz=0;}
      else{nx=on[0]*sa+on[1]*ca;ny=-on[0]*ca+on[1]*sa;nz=on[2];d=-dep;clx=lx+on[0]*dep;cly=ly+on[1]*dep;clz=lz+on[2]*dep;}
     }else{nx=(cdx*sa+cdy*ca)/d;ny=(-cdx*ca+cdy*sa)/d;nz=cdz/d;}
-    if(b.bstR&&manBlast(b,r,i,nx,ny,nz))continue;   // a top-speed boosted shot straight into him: he shatters and it flies on
+    if(!preview&&b.bstR&&manBlast(b,r,i,nx,ny,nz))continue;   // a top-speed boosted shot straight into him: he shatters and it flies on
     const push=Math.min(reach-d,pushLeft);
     p.x+=nx*push;p.y+=ny*push;p.z+=nz*push;
     pushLeft-=push;
@@ -542,7 +549,7 @@ function collideRod(b,r,pushLeft=Infinity){
     const V0=b.v0||(b.v0={x:0,y:0,z:0});V0.x=b.v.x;V0.y=b.v.y;V0.z=b.v.z;   // ...and its velocity, for the ceiling's keep
     const sb=sideTake(b,nx,ny,nz,vn,rest,HLD);   // the ball's own approach into a side face, handed back after the grip (sideGive)
     let jm=-(1+rest)*(vn-sb)/b.t.mass;
-    if(S.eff[r.team].boost>S.time&&boostSwing(r))jm*=KICK.boostHitMult;
+    if(boostLive(r))jm*=KICK.boostHitMult;
     jm*=stHit(r);
     // an armed swing (js/shots.js shotArm): r.shotOn is the whole contract
     if(r.shotOn)jm*=r.shotPow;
@@ -559,10 +566,12 @@ function collideRod(b,r,pushLeft=Infinity){
      b.spin=clamp(b.spin+r.tcSpin*KICK.tcSpinGain,-KICK.spinClamp,KICK.spinClamp);
     // tiny imperfection prevents pixel-perfect side-to-side oscillations; a re-hit adds none, or it piles up over the swing
     // seeded on its own stream: it draws per man per substep, so sharing would tie other consumers to the contact count
-    if(hit){const jit=Math.abs(jm)*FOOT_JITTER,JR=RNG.jit;b.v.x+=(JR()-.5)*jit;b.v.y+=(JR()-.5)*jit*.3;b.v.z+=(JR()-.5)*jit;}
+    if(hit&&!preview){const jit=Math.abs(jm)*FOOT_JITTER,JR=RNG.jit;b.v.x+=(JR()-.5)*jit;b.v.y+=(JR()-.5)*jit*.3;b.v.z+=(JR()-.5)*jit;}
     // the assists bend a swing only (its power window, or the first contact of an armed swing: a Total Control swing has kickT<0), player and AI alike; a block or a touch goes where it goes
     // passFaceOK (rods.js): a side/back clip is a deflection, so the pass assist skips it
     if(aim&&(pow||r.shotOn)){aimAssist(b,r,!passFaceOK(r,nx));wallAssist(b,r,!passFaceOK(r,nx));}   // the wall: after the aim, before the spray (stats.js)
+    // One isolated boot and ball for the HUD. Preserve repeated contacts, skip spray, RNG, effects and match events.
+    if(preview){shotConsume(r);r.kickHit=true;return pushLeft;}
     if(r.shotOn){shotSpray(b,r);shotConsume(r);}
     const fsh=typeof feelShakeOn==='function'&&feelShakeOn();   // js/feel.js owns the shake: the old one stays off
     if(sweet){if(!fsh)S.shake=Math.min(1,S.shake+SW.shake);r.aimSweet=i;}
@@ -572,7 +581,8 @@ function collideRod(b,r,pushLeft=Infinity){
     momContact(b,r);msContact(b,r);S.lastTouch=r.team;b.tchT=S.time;b.tchTm=r.team;   // moments.js contact record (reads the previous one, so first); matchstats keeps its own
     if(S.trial)trialTouch(r);                             // a trial's clock starts on your side's first touch (js/trials.js)
     if(typeof boostTouch==='function')boostTouch(b,r,trapping);   // js/boost.js: a boosted strike's flash, sparks and comet
-    b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;   // the boosted striker it leaves (manBlast)
+    b.bstR=!trapping&&boostLive(r)?r:null;   // the boosted striker it leaves (manBlast)
+    if(S.fuze)fuzeContact(b,r,i,trapping,!!sb);   // js/fuze.js: spends an armed Fuze, credits the play
     if(b.t.charge&&!trapping)fireCharge(b,r,i,Math.hypot(b.v.x-V0.x,b.v.y-V0.y,b.v.z-V0.z));   // the fireball warms up (js/balls.js)
     if(r.kickT>=0&&!r.kickHit){r.kickHit=true;if(dbgLogRod===r)dbgHit(r,i,true,pow,sweet,-vn,b,
      {bn:dbgBN,fn:cvx*nx+cvy*ny+cvz*nz,sw:Math.hypot(cvx,cvy),sl:cvz,w:r.angVel,jm:jm,kt:r.kickT,rest:rest});}  // debug: mark first contact of this swing
@@ -587,6 +597,7 @@ function collideRod(b,r,pushLeft=Infinity){
     }
    }
   }
+ if(preview)return pushLeft;
  // ---- leg capsule (pivot to foot) and head capsule (pivot up, physics.head): where the foot box missed ----
  const HD=PHY.head,RL=BALL_R+PRAD,RH=HD?BALL_R+HD.r:0,RM=Math.max(RL,RH);
  const tLeg=footLegT();
@@ -627,7 +638,7 @@ function collideRod(b,r,pushLeft=Infinity){
     const V0=b.v0||(b.v0={x:0,y:0,z:0});V0.x=b.v.x;V0.y=b.v.y;V0.z=b.v.z;
     const sb=sideTake(b,nx,ny,nz,vn,rest,HLD);   // the ball's own approach into a side face, handed back after the grip (sideGive)
     let jm=-(1+rest)*(vn-sb)/b.t.mass;
-    if(S.eff[r.team].boost>S.time&&boostSwing(r))jm*=KICK.boostHitMult;
+    if(boostLive(r))jm*=KICK.boostHitMult;
     jm*=stHit(r);
     if(r.shotOn)jm*=r.shotPow;
     b.v.x+=nx*jm;b.v.y+=ny*jm;b.v.z+=nz*jm;
@@ -648,7 +659,8 @@ function collideRod(b,r,pushLeft=Infinity){
    momContact(b,r);msContact(b,r);S.lastTouch=r.team;b.tchT=S.time;b.tchTm=r.team;
    if(S.trial)trialTouch(r);
    if(typeof boostTouch==='function')boostTouch(b,r,trapping);
-   b.bstR=!trapping&&S.eff[r.team].boost>S.time&&boostSwing(r)?r:null;
+   b.bstR=!trapping&&boostLive(r)?r:null;
+   if(S.fuze)fuzeContact(b,r,i,trapping,!!sb);
    if(b.t.charge&&!trapping)fireCharge(b,r,i,Math.hypot(b.v.x-V0.x,b.v.y-V0.y,b.v.z-V0.z));
    if(r.kickT>=0&&!r.kickHit){r.kickHit=true;if(dbgLogRod===r)dbgHit(r,i,false,pow,false,-vn,b,
     {bn:dbgBN,fn:cvx*nx+cvy*ny+cvz*nz,sw:Math.hypot(cvx,cvy),sl:cvz,w:r.angVel,jm:jm,kt:r.kickT,rest:rest});}

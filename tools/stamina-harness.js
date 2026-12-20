@@ -9,7 +9,7 @@ const rd=f=>fs.readFileSync(f,'utf8').split(String.fromCharCode(13)+NL).join(NL)
 const slice=(src,from,to)=>{const a=src.indexOf(from);if(a<0)throw new Error('slice miss: '+from);
  const b=to?src.indexOf(to,a):-1;return src.slice(a,b<0?src.length:b);};
 const parts={stats:rd('js/stats.js'),rods:rd('js/rods.js')};
-const stubs="var S={time:0,matchTime:0,teamStats:null,eff:[{},{}]};function seatOf(r){return r.human?{}:null;}";
+const stubs="var S={time:0,matchTime:0,teamStats:null,eff:[{},{}]};function seatOf(r){return r.human?{}:null;}function isUserRod(r){return !!r.human;}";
 
 function boot(mut){
  const g=Object.assign({},parts);
@@ -18,7 +18,7 @@ function boot(mut){
  const ctx={console,Math,JSON,Object,Array,parseFloat,parseInt,isNaN,localStorage:{getItem:()=>null,setItem:()=>{}}};
  ctx.globalThis=ctx;
  vm.runInNewContext([rd('js/core.js'),rd('js/config.js'),stubs,g.stats,
-  ';globalThis.X={S:S,CONFIG:CONFIG,STC:STC,stExertKick:stExertKick,stExertStick:stExertStick,stExertTick:stExertTick,stExert:stExert};'].join(NL),ctx);
+  ';globalThis.X={S:S,CONFIG:CONFIG,STC:STC,stExertKick:stExertKick,stExertStick:stExertStick,stExertTick:stExertTick,stExert:stExert,ST:ST};'].join(NL),ctx);
  ctx.X.rodsSrc=g.rods;
  return ctx.X;
 }
@@ -74,6 +74,15 @@ function suite(X){
   ok('...a keeper\'s once a minute hardly',gk<0.1,gk.toFixed(3));
   const r=rod({exert:5});X.stExertTick(r,10);
   ok('exertion bleeds off at recover a second',near(r.exert,5-10*K.recover));}
+ // ---- the stat lookup: a Kick Off build (aiOnly) is the AI's, a human-held rod reads base -----------------------------------------
+ {const S0=X.S.teamStats;X.S.teamStats=[{ALL:{spd:8,str:8,ctl:8},aiOnly:true},null];
+  const h=rod({human:true}),a=rod(),b=rod({team:1});
+  ok('an aiOnly build: a human-held rod reads base for every stat',['spd','str','ctl','acc'].every(k=>X.ST(h,k)===X.STC.base),['spd','str','ctl','acc'].map(k=>X.ST(h,k)).join(','));
+  ok('...an AI rod of that team reads the build',X.ST(a,'str')===8&&X.ST(a,'acc')===X.STC.base,X.ST(a,'str')+','+X.ST(a,'acc'));
+  ok('...a team with no build reads base',X.ST(b,'str')===X.STC.base,X.ST(b,'str'));
+  X.S.teamStats=[{ALL:{str:8}},null];
+  ok('a league build (no aiOnly) is the human rod\'s too',X.ST(h,'str')===8,X.ST(h,'str'));
+  X.S.teamStats=S0;}
  // ---- updateRods' hook ----------------------------------------------------------------------------------------------------------
  {const up=slice(X.rodsSrc,'function updateRods(',NL+'function '),a=up.indexOf('r.angVel=(r.angle-r.prevAngle)/dt;'),s=up.indexOf('stExertStick(r);');
   ok('updateRods charges stick swings, after it measures angVel',a>=0&&s>a);
@@ -100,6 +109,8 @@ const MUT=[
  {n:'the pin settle is a swing',part:'stats',from:'&&r.pinMag==null&&',to:'&&'},
  {n:'the blue side is not mirrored',part:'stats',from:'const w=r.angVel*r.kickDir;',to:'const w=r.angVel;'},
  {n:'stickW 0 is not honoured',part:'stats',from:'if(!K.on||!(K.stickW>0))return;',to:'if(!K.on)return;'},
+ {n:'a human rod under an aiOnly build reads false, not base',part:'stats',from:'(t[r.role]||t.ALL)),v=s?s[k]:null;',to:'(t[r.role]||t.ALL)),v=s&&s[k];'},
+ {n:'aiOnly is ignored',part:'stats',from:'!(t.aiOnly&&isUserRod(r))',to:'true'},
  {n:'updateRods does not charge stick swings',part:'rods',from:'stExertTick(r,dt);stExertStick(r);',to:'stExertTick(r,dt);'},
  {n:'the latch survives the rally',part:'rods',from:'r.kickHold=false;r.exStk=false;',to:'r.kickHold=false;'}
 ];

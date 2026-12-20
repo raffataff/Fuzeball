@@ -522,6 +522,15 @@
    "sfx/rod_spin_circuit_01.wav",
    "sfx/rod_spin_circuit_02.wav"
   ],
+  "sting_goal": [
+   "stings/sting_goal_01.ogg"
+  ],
+  "sting_lose": [
+   "stings/sting_lose_01.ogg"
+  ],
+  "sting_win": [
+   "stings/sting_win_01.ogg"
+  ],
   "ui_back": [
    "ui/ui_back_01.wav",
    "ui/ui_back_02.wav",

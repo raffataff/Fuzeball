@@ -97,42 +97,150 @@ function buildWedgeNet(g,sx,hw,h,depth){
   const m=new THREE.Mesh(geo,[rope,hem,brass,brass][i]);m.name=['wedge_diamond_cord','wedge_burgundy_hem','wedge_bronze_fittings','wedge_bronze_brace'][i];
   m.userData.base=Float32Array.from(pos);m.userData.pin=Float32Array.from(pins[i]);m.frustumCulled=false;m.visible=false;g.add(m);return m;
  });
- const deckGeo=new THREE.BoxGeometry(D+.65,.7,hw*2+1.2);deckGeo.translate(sx*(D/2),-.48,0);
+ // Start at the goal line, flush with the pitch and the scored ball's floor. Cover the brace feet and rear ferrules.
+ const depthOut=D+.5,thickness=1.4;
+ const deckGeo=new THREE.BoxGeometry(depthOut,thickness,2*(hw+.85));
+ deckGeo.translate(sx*depthOut/2,-thickness/2,0);
+ // Match the cabinet's grain scale across the floor and the exposed sides.
+ const {position,normal,uv}=deckGeo.attributes;
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+  uv.setXY(i,.5+(normal.getZ(i)?x:z)/80,.5+(normal.getY(i)?x:y)/44);
+ }
+ deckGeo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(position.count*3).fill(1),3));
  const deck=new THREE.Mesh(deckGeo,new THREE.MeshStandardMaterial({color:0x51301d,roughness:.52}));
  deck.name='wedge_goal_tray';deck.userData.base=Float32Array.from(deckGeo.attributes.position.array);deck.visible=false;deck.receiveShadow=true;g.add(deck);parts.push(deck);
  g.userData.wedge={parts,sx,hw,h,D,R,H,brace:parts[3],deck,deckMaterial:deck.material,hits:[],active:false,dirty:false};
  return parts;
 }
 
-// brace=false hides the outside brace (a table whose goal walls sit where it would)
-function selectGoalNet(g,on,skin,brace=true){
- const w=g.userData.wedge;if(!w)return;
- g.userData.legacyNet.forEach(p=>p.visible=!on);
- w.parts.forEach(p=>p.visible=on);w.brace.visible=on&&brace;w.active=on;
- if(!on){w.hits.length=0;w.dirty=true;}
- g.userData.net=on?w.parts.filter(p=>p.visible):g.userData.legacyNet;
- if(on){let wood=null;if(skin)skin.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material)&&/walnut|wood/i.test(o.material.name))wood=o.material;});
-  w.deck.material=wood||w.deckMaterial;
+// Arena's box net is laced to the rear wall. The same grid coordinates
+// describe each shared edge, so every strand terminates on a binding.
+function buildArenaNet(g,sx,hw,h,depth){
+ const C=CONFIG.goalNet.arena,D=depth-C.clearance,H=C.hem;
+ const bins=[C.cord,C.binding,C.clips].map(color=>({color,pos:[],idx:[],pin:[]}));
+ const V=(x,y,z)=>new THREE.Vector3(sx*x,y,z);
+ const roof=x=>h-.28*x/D-C.slack*Math.sin(Math.PI*x/D);
+ // Invert the same quadratic mouth blend as the bowl at the height of
+ // each cord. This keeps the lower binding above the curved floor.
+ const edge=(y,x=D)=>{
+  const {creaseR:r,postR}=CONFIG.tables.arena.bowl;
+  const inset=r-Math.sqrt(r*r-Math.max(0,r-y)**2);
+  const d=inset+.24;
+  const blend=Math.max(0,Math.sqrt(postR)-Math.sqrt(Math.max(0,x+d)))**2;
+  return hw-Math.max(.2,d-blend);
+ };
+ const top=(u,v)=>V(u*D,roof(u*D),v*edge(h,u*D));
+ const rear=(v,t)=>{const y=lerp(H,roof(D),t);return V(D,y,v*edge(y));};
+ const side=(s,u,t)=>{
+  const foot=H+.55*Math.max(0,1-u*2)**2;
+  const y=lerp(foot,roof(u*D),t);
+  return V(u*D,y,s*edge(y,u*D));
+ };
+ // Indexed round strands. Carry a perpendicular axis along each cord to
+ // avoid twisting the cross section where it bends around the floor.
+ function line(fn,n,bin=0,r=C.radius,free=false){
+  const {pos,idx,pin}=bins[bin],N=bin===0?5:8;
+  const pts=Array.from({length:n+1},(_,i)=>fn(i/n));
+  const axis=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
+  for(let j=0;j<=n;j++){
+   const p=pts[j],first=pos.length/3;
+   axis.subVectors(pts[Math.min(n,j+1)],pts[Math.max(0,j-1)]).normalize();
+   if(!j)a.set(0,Math.abs(axis.y)<.9?1:0,Math.abs(axis.y)<.9?0:1);
+   a.addScaledVector(axis,-a.dot(axis)).normalize();b.crossVectors(axis,a);
+   const weight=free?clamp((p.y-H)/1.4,0,1)*clamp((roof(D)-p.y)/1.4,0,1)*clamp((edge(p.y)-Math.abs(p.z))/1.4,0,1):0;
+   for(let i=0;i<N;i++){
+    const angle=i*2*Math.PI/N,ca=r*Math.cos(angle),cb=r*Math.sin(angle);
+    pos.push(p.x+a.x*ca+b.x*cb,p.y+a.y*ca+b.y*cb,p.z+a.z*ca+b.z*cb);
+    if(!bin)pin.push(weight);
+    if(j){const k=first+i,q=first+(i+1)%N;idx.push(k-N,q-N,k,q-N,q,k);}
+   }
+  }
  }
+ const {across:A,deep:B,high:T}=C;
+ for(let i=1;i<A;i++){
+  const v=2*i/A-1;
+  line(u=>top(u,v),2*B);
+  line(t=>rear(v,t),2*T,0,C.radius,true);
+ }
+ for(let j=1;j<B;j++)line(v=>top(j/B,2*v-1),A);
+ for(let j=1;j<T;j++)line(v=>rear(2*v-1,j/T),2*A,0,C.radius,true);
+ for(const s of [-1,1]){
+  for(let j=1;j<B;j++)line(t=>side(s,j/B,t),2*T);
+  for(let j=1;j<T;j++)line(u=>side(s,u,j/T),2*B);
+  for(const t of [0,1])line(u=>side(s,u,t),2*B,1,.105);
+  for(const u of [0,1])line(t=>side(s,u,t),2*T,1,.105);
+ }
+ for(const t of [0,1])line(v=>rear(2*v-1,t),A,1,.115);
+ // Short tension ties leave a pocket for the impact bulge behind the back panel.
+ for(let i=0;i<=A;i+=4){
+  const z=(2*i/A-1)*(edge(h)-.42);
+  line(t=>V(lerp(D,depth,t),roof(D)-.18*t,z),4,1,.09);
+  line(t=>V(D,roof(D),z+.36*(t-.5)),2,2,.15);
+ }
+ const parts=bins.map(({pos,idx,pin,color},i)=>{
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:i===2 ? .29 : .8,metalness:i===2 ? .73 : 0}));
+  mesh.name=['arena_square_cord','arena_bound_edges','arena_tie_clips'][i];
+  mesh.userData.base=Float32Array.from(pos);
+  if(!i){
+   mesh.userData.pin=Float32Array.from(pin);
+   // Leave clearance for the rising floor even when several shots overlap.
+   mesh.userData.limit=Float32Array.from(pin,(_,j)=>C.clearance-.18-(edge(h)-edge(pos[3*j+1])));
+  }
+  mesh.frustumCulled=false;g.add(mesh);return mesh;
+ });
+ return {parts,sx,hw,h,D,H,roof,edge,hits:[],dirty:true,soft:{...CONFIG.fx.goalFx.net.soft,max:C.clearance-.18}};
+}
+
+function selectGoalNet(g,on,skin,arena=false){
+ const data=g.userData,w=data.wedge;if(!w)return;
+ if(arena&&!data.arenaNet)data.arenaNet=buildArenaNet(g,w.sx,w.hw,w.h,F.goalDepth);
+ const cloth=arena?data.arenaNet:on?w:null;
+ if(data.cloth!==cloth){
+  if(data.cloth)data.cloth.hits.length=0;
+  if(cloth)cloth.dirty=true;
+  data.cloth=cloth;
+ }
+ data.legacyNet.forEach(p=>p.visible=!cloth);
+ if(data.arenaNet)data.arenaNet.parts.forEach(p=>p.visible=arena);
+ w.active=cloth===w;
+ w.parts.forEach(p=>p.visible=w.active);
+ data.net=cloth?cloth.parts:data.legacyNet;
+ // Borrow only the active skin's finish. Release the reference before the skin cache evicts it.
+ let floor=null,wood=null;
+ if(on&&skin)skin.traverse(o=>{
+  const m=o.material;if(!o.isMesh||!m||Array.isArray(m))return;
+  if(m.userData?.goalFloor)floor=m;
+  else if(/walnut|wood/i.test(m.name))wood=m;
+ });
+ w.deck.material=floor||wood||w.deckMaterial;
+ const tint=floor?.userData.goalFloor,col=w.deck.geometry.attributes.color;
+ if(Array.isArray(tint))for(let i=0;i<col.count;i++)col.setXYZ(i,...tint);
+ else col.array.fill(1);
+ col.needsUpdate=true;
 }
 
 function wedgeNetReset(){
- for(const g of goalFrames){const w=g.userData.wedge;if(w){w.hits.length=0;w.dirty=true;}}
+ for(const g of goalFrames){const w=g.userData.cloth;if(w){w.hits.length=0;w.dirty=true;}}
  netBallReset();
  wedgeNetUpdate(0);
 }
 
 function wedgeRoofHeight(sx,x){
- const w=goalFrames[sx>0?1:0]?.userData.wedge;if(!w||!w.active)return F.goalH;
+ const w=goalFrames[sx>0?1:0]?.userData.cloth;if(!w)return F.goalH;
  const d=Math.abs(x)-F.L/2;
+ if(w.roof)return w.roof(clamp(d,0,w.D));
  return d<=w.R?w.h-.12*d/w.R:w.h-.12-(w.h-.12-w.H)*(d-w.R)/(w.D-w.R);
 }
 
 // --- cloth hits: a poke rings out; a live hit (a ball pressing in) follows hit.a until wedgeNetRelease ---
 function wedgeNetHit(gi,p,speed=60,live=false){
- const g=goalFrames[gi],w=g&&g.userData.wedge;if(!w||!w.active)return null;
+ const g=goalFrames[gi],w=g&&g.userData.cloth;if(!w)return null;
  const G=CONFIG.goalNet.wedge.give,y=clamp(p.y,w.H+.3,w.h-.4);
- const x=w.R+(w.h-.12-y)/(w.h-.12-w.H)*(w.D-w.R);
+ const x=w.roof?w.D:w.R+(w.h-.12-y)/(w.h-.12-w.H)*(w.D-w.R);
  const scale=lerp(g.scale.z,1+(g.scale.z-1)*PHY.bigGoalBack,Math.min(1,x/F.goalDepth));
  const z=clamp(p.z/scale,-w.hw+.3,w.hw-.3);
  const base=w.parts[0].userData.base,pin=w.parts[0].userData.pin,weights=new Float32Array(pin.length);
@@ -153,7 +261,7 @@ function wedgeNetRelease(hit,v){
 
 function wedgeNetUpdate(dt){
  const G=CONFIG.goalNet.wedge.give;
- for(const g of goalFrames){const w=g.userData.wedge;if(!w)continue;
+ for(const g of goalFrames){const w=g.userData.cloth;if(!w)continue;
   for(const hit of w.hits)if(!hit.live)hit.t+=dt;
   w.hits=w.hits.filter(hit=>hit.live||hit.t<2.4);
   const m=g.scale.z,changing=Math.abs(m-(w.lastScale||1))>1e-6;
@@ -164,7 +272,8 @@ function wedgeNetUpdate(dt){
    const part=w.parts[k],base=part.userData.base,ar=part.geometry.attributes.position.array;
    for(let j=0;j<base.length;j+=3){
     let push=0;if(k===0)for(let n=0;n<w.hits.length;n++)push+=amps[n]*w.hits[n].weights[j/3];
-    ar[j]=base[j]+w.sx*push;ar[j+1]=base[j+1]+push*.23;
+    if(w.roof&&k===0)push=clamp(push,-w.soft.max,part.userData.limit[j/3]);
+    ar[j]=base[j]+w.sx*push;ar[j+1]=base[j+1]+(w.roof?0:push*.23);
     ar[j+2]=base[j+2]*lerp(m,backM,Math.min(1,Math.abs(base[j])/F.goalDepth))/m;
    }
    part.geometry.attributes.position.needsUpdate=true;
@@ -201,16 +310,21 @@ function nbSoft(p,v,nx,ny,nz,pen,h,Q){
  return pen;
 }
 function netBallStep(gi,n,h){
- const N=CONFIG.fx.goalFx.net,Q=N.soft,g=goalFrames[gi],w=g.userData.wedge,wd=w&&w.active,p=n.mesh.position,v=n.v,sx=n.sx;
+ const N=CONFIG.fx.goalFx.net,g=goalFrames[gi],w=g.userData.cloth,wd=!!w,Q=w?.soft||N.soft,p=n.mesh.position,v=n.v,sx=n.sx;
  v.y-=N.grav*h;p.addScaledVector(v,h);
+ // A scored ball still rides the Arena's moulded floor below the net.
+ if(w?.roof&&p.y<ARENA.creaseR){
+  const half=F.goalHalf*g.scale.z;
+  arenaSurface({m:n.mesh,v},arenaSD(p.x,p.z,half,half),half,half,true);
+ }
  const d=sx*p.x-F.L/2,back=wd?w.D:F.goalDepth*CONFIG.goalNet.backInset;
- const hw=(wd?w.hw:F.goalHalf)*lerp(g.scale.z,1+(g.scale.z-1)*PHY.bigGoalBack,clamp(d/F.goalDepth,0,1))-BALL_R;
+ const hw=(w?.edge?w.edge(Math.max(BALL_R,p.y),d):F.goalHalf)*lerp(g.scale.z,1+(g.scale.z-1)*PHY.bigGoalBack,clamp(d/F.goalDepth,0,1))-BALL_R;
  let hit=0,pen=0;const vIn=v.length();
  if(p.y<BALL_R){p.y=BALL_R;nbBounce(v,0,1,0,N.floorRest);const f=Math.exp(-N.fric*h);v.x*=f;v.z*=f;}
  if(d>back-BALL_R)pen=Math.max(pen,nbSoft(p,v,-sx,0,0,d-back+BALL_R,h,Q));
  if(d<BALL_R){p.x=sx*(F.L/2+BALL_R);nbBounce(v,sx,0,0,N.floorRest);}   // the mouth: it went in, it stays in
  if(Math.abs(p.z)>hw){const sz=Math.sign(p.z);p.z=sz*hw;hit=Math.max(hit,nbBounce(v,0,0,-sz,N.rest));}
- if(wd&&d>w.R){
+ if(wd&&!w.roof&&d>w.R){
   // sloped roof from (R, h-.12) down to (D, H): the back of the net, soft
   const a=w.h-.12-w.H,c=w.D-w.R,L=Math.hypot(a,c);
   const sp=((d-w.R)*a+(p.y-(w.h-.12))*c)/L+BALL_R;

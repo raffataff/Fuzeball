@@ -9,6 +9,7 @@ function bindPress(code){
  const dev=bindDev(code),s=devSeat(dev),r=s?seatRod(s):null;
  for(const a of bindActs(code,'play')){
   if(a==='guide'){if(s)toggleSweetGuide(s);continue;}   // the guide follows whoever asked (controller ○ mirrors this)
+  if(a==='fuze'){if(s&&S.fuze)fuzeArm(s);continue;}   // js/fuze.js
   // a key's camera, music and retry are taken earlier; only a mouse button bound to one lands here
   if(a==='camera'){if(dev==='mouse')cycleCam(1);continue;}
   if(a==='music'){if(dev==='mouse')musicCycle();continue;}
@@ -289,6 +290,7 @@ function padSeatUpdate(dt,gp,s,just){
  const pinB=shotPinBtns(r,just);                     // X / B on a pinned ball: pass and shoot (cfg.padPinBtns)
  if(just[1]&&!pinB)toggleSweetGuide(s);             // ○ (B) — sweet-spot guide, on THIS seat's rod
  if(just[3])cycleCam(1);                             // Y
+ if(just[10]&&S.fuze)fuzeArm(s);                     // L3: arm a full Fuze (js/fuze.js)
  if(just[4]||just[14])seatStep(s,-1);                // LB / d-pad ← (skips rods another seat holds)
  if(just[5]||just[15])seatStep(s,1);                 // RB / d-pad →
  // raise is a hold: only write r.raise while the button is down or just released, so an idle pad never clobbers keyboard raise; LT is the alternate raise only while shots are off

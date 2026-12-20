@@ -184,6 +184,7 @@
       <div class="row"><label>Game time</label><select id="setGameTime"><option value="0" selected>No limit</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></div>
       <div class="row"><label>Special balls</label><input type="checkbox" id="setSpecial" checked></div>
       <div class="row"><label>Power-ups</label><input type="checkbox" id="setPower" checked></div>
+      <div class="row"><label>Fuze meter</label><input type="checkbox" id="setFuze" checked></div>
       <div class="row"><label>Goal replays</label><input type="checkbox" id="setReplay" checked></div>
       <div class="row"><label>Auto rod switch</label><input type="checkbox" id="setAuto" checked></div>
     </div>
@@ -421,6 +422,7 @@
       <div class="row" data-tip="Sparks, confetti and bursts on hits and goals."><label for="optParticles">Particles</label><input type="checkbox" id="optParticles"></div>
       <div class="row" data-tip="Scuffs where the ball strikes the walls."><label for="optMarks">Wall marks</label><input type="checkbox" id="optMarks"></div>
       <div class="row" data-tip="Rings on the rod ends that show each rod's stamina."><label for="optRodHoles">Rod stamina rings</label><input type="checkbox" id="optRodHoles"></div>
+      <div class="row" data-tip="Brackets show where your boot can reach the ball’s centre. A short arrow previews the kick. Hold Power to preview a shot."><label for="optKickGuide">Kick guide</label><input type="checkbox" id="optKickGuide"></div>
       <div class="row" data-tip="The button prompt while you hold a pinned ball. The ring under the ball stays either way."><label for="optPinHint">Pin shot hint</label><input type="checkbox" id="optPinHint"></div>
       <div class="row" data-tip="The score and clock at the top of the screen. The table's own boards still show them."><label for="optScoreboard">Scoreboard</label><input type="checkbox" id="optScoreboard"></div>
       <div class="row" data-tip="Both teams are introduced before a match. Any button skips it."><label>Walkout</label><select id="optWalkout"><option value="full">Full</option><option value="short">Short</option><option value="off">Off</option></select></div>
@@ -705,7 +707,7 @@ if(DEV){
   'vendor/three.bundle.js',   // three r187 + GLTFLoader + KTX2Loader (tools/build-three.mjs); everything is local, there is no CDN fallback
   'js/core.js','js/config.js','js/rng.js','js/screens.js','js/intro.js','js/arena.js','js/audio.js','js/state.js','js/stats.js','js/moments.js','js/matchstats.js',
   'js/seats.js','js/goalnet.js','js/world.js','js/balls.js','js/rods.js','js/physics.js','js/ai.js','js/shots.js','js/binds.js','js/input.js',
-  'js/powerups.js','js/flow.js','js/fx.js','js/cine.js','js/marks.js','js/contact.js','js/vfx.js','js/ice.js','js/boost.js','js/feel.js','js/show.js','js/fire.js','js/haze.js','js/capture.js','js/replay.js','js/hud.js','js/ui.js','js/roster.js','js/options.js','js/league.js','js/lgobj.js','js/layout.js',
+  'js/powerups.js','js/flow.js','js/fx.js','js/cine.js','js/marks.js','js/contact.js','js/vfx.js','js/ice.js','js/boost.js','js/fuze.js','js/feel.js','js/show.js','js/fire.js','js/haze.js','js/capture.js','js/replay.js','js/hud.js','js/ui.js','js/roster.js','js/options.js','js/league.js','js/lgobj.js','js/layout.js',
   'js/customize.js','js/props.js','js/models.js','js/grass.js','js/fracture.js','js/debug.js','js/assists.js','js/perf.js','js/sweetspot.js','js/training.js','js/trials.js','js/tutorial.js','js/photo.js','js/roomedit.js','js/figedit.js','js/vsel.js','js/padnav.js','js/main.js'
  ];
  // an intro that never went live (intro.js missing or threw) gives way to the menu; never on a timer, a slow server only delays it

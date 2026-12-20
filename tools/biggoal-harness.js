@@ -29,12 +29,14 @@ async function check(file){
  const g=await new Promise((resolve,reject)=>new THREE.GLTFLoader().setKTX2Loader(compressedTextureLoader).parse(
   bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'',resolve,reject));
   g.scene.updateMatrixWorld(true);
-  const c={THREE,glbGoalGrow:[[],[]],glbGoalWall:[[],[]],glbGoalSplit:[],
+  const c={THREE,glbGoalGrow:[[],[]],glbGoalWall:[[],[]],shadowDirty(){},
    onm:o=>(o.name||'').toLowerCase(),console,goalFrames:[new THREE.Group(),new THREE.Group()],
-   S:{time:0,eff:[{big:10},{big:10}]},PHY:{bigGoalMult:1.5,bigGoalBack:.5},
-   F:{goalHalf:11,goalDepth:9},lerp:(a,b,t)=>a+(b-a)*t};
+   S:{time:0,eff:[{big:10},{big:10}]},PHY:{postRad:.6,bigGoalMult:1.5,bigGoalBack:.5},
+   F:{goalH:10.2,goalHalf:11,goalDepth:9},lerp:(a,b,t)=>a+(b-a)*t};
   vm.createContext(c);vm.runInContext(extract(models,'registerBigGoalMeshes')+'\n'+extract(fx,'bigGoalUpdate'),c);
-  c.registerBigGoalMeshes(g.scene);
+  for(const goal of c.goalFrames)goal.userData.front={scale:{},userData:{},morphTargetInfluences:[0]};
+  c.registerBigGoalMeshes(g.scene,c.F,c.PHY);
+  g.scene.updateMatrixWorld(true);
   const walls=c.glbGoalWall.flat();assert(walls.length>0,'end walls registered');
   const halo=g.scene.getObjectByName('goal_frame_silver_halo_inner_l');
   // Older Silver builds included a halo; current Silver omits it. If one
@@ -50,10 +52,10 @@ async function check(file){
    assert(Number.isFinite(w.o.scale.z)&&Number.isFinite(w.o.position.z),'finite wall transform');
    const box=new THREE.Box3().setFromObject(w.o),has=v=>Math.min(Math.abs(box.min.z-v),Math.abs(box.max.z-v))<1e-4;
    assert(has(w.outer),'outer wall edge stays fixed');
-   assert(has(w.inner+w.sgn*5.5),'inner wall edge moves by the goal widening');
+   assert(has(w.inner+w.offset+w.sgn*5.5),'inner wall edge moves by the goal widening');
   }
   c.S.time=11;c.bigGoalUpdate(1);g.scene.updateMatrixWorld(true);
-  for(const w of walls){assert(Math.abs(w.o.scale.z-1)<1e-6,'wall scale restored');assert(Math.abs(w.o.position.z)<1e-6,'wall position restored');}
+  for(const w of walls){const box=new THREE.Box3().setFromObject(w.o);assert(Math.abs((w.sgn>0?box.min.z:box.max.z)-w.inner-w.offset)<1e-5,'wall socket restored');}
   if(halo){const restored=new THREE.Box3().setFromObject(halo);
    assert(Math.abs(restored.max.z-before.max.z)<1e-5,'halo restored');}
   console.log('Big-goal harness: '+file+' widened and restored cleanly.');

@@ -89,7 +89,7 @@ function verifyRod(men){
  await Promise.all([file,pitch,...ROD_SIZES.map(men=>path.join(rods,`fuzeball_rod_${men}man.glb`))].map(verifyImages));
  await Promise.all([new Promise(resolve=>c.loadSkin('arena','federationFinals',resolve)),
   new Promise(resolve=>c.ensureTableRods('arena',resolve))]);
- assert.deepEqual(warnings,[]);assert(c.skinHasFrame.arena.federationFinals);assert.equal(c.morph,1);
+ assert.deepEqual(warnings,[]);assert.equal(c.morph,1);
  const root=c.skinGroups.arena.federationFinals,goals=[];let bowl=0,pbr=0;
  root.traverse(o=>{if(o.isMesh&&(o.name.startsWith('arena_bowl')||o.parent?.name.startsWith('arena_bowl')))bowl++;
   if(o.isMesh&&o.name.startsWith('goal_frame'))goals.push(o);
@@ -97,7 +97,7 @@ function verifyRod(men){
  assert(pbr>0,'table PBR texture maps loaded');
  assert(bowl&&goals.length===2);assert(fs.existsSync(path.join('assets',P.tex)));
  goals.forEach(verifyGoal);
- assert(c.glbGoalGrow.every(meshes=>meshes.some(o=>goals.includes(o))),'both goals register for Big Goal');
+ assert(goals.every(o=>!o.visible&&root.userData.frameFinish===o.material),'both baked frames replaced and finish retained');
  ROD_SIZES.forEach(verifyRod);
- console.log('Federation Finals: arena, goal frames and all four rod sizes load with PBR. Big Goal registration and live team colours pass.');
+ console.log('Federation Finals: arena, goal frames and all four rod sizes load with PBR. Goal finish selection and live team colours pass.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

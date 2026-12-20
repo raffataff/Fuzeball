@@ -62,7 +62,7 @@ function loop(t){
    if(!stepped)for(const b of S.balls)b.m.position.copy(b.cur); // undo last frame's interp → true sim state
    for(const b of S.balls)b.prev.copy(b.m.position);
    for(const r of rods){r.iPrevOff=r.offset;r.iPrevAng=r.angle;}
-   if(S.phase==='play'){aiUpdate(FIXED);userControlUpdate(FIXED);powerupUpdate(FIXED);deadBallUpdate(FIXED);cannonballUpdate(FIXED);chargeUpdate(FIXED);}
+   if(S.phase==='play'){aiUpdate(FIXED);userControlUpdate(FIXED);powerupUpdate(FIXED);if(S.fuze)fuzeTick();deadBallUpdate(FIXED);cannonballUpdate(FIXED);chargeUpdate(FIXED);}
    else if(S.phase==='count'&&!(S.show&&S.show.walk))userControlUpdate(FIXED);   // input is frozen while the walkout plays
    updateRods(FIXED);
    physics(FIXED);

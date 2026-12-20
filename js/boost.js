@@ -25,8 +25,7 @@ function boHash(n){const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floo
 // every contact of a rod and a ball, after the impulse: a power hit when a boosted rod's swing has just sent it away fast
 function boostTouch(b,r,hold){
  if(b.pw>0&&(b.pwRod!==r||(r.pwAt||0)<=S.time))b.pw=0;   // a touch by anyone but the swing that threw it ends the comet
- if(!BO.on||hold||!(S.eff[r.team].boost>S.time))return;
- if(!boostSwing(r))return;   // only a contact the boost powered (physics.js): a strike, not a pin, tap, slide or bounce
+ if(!BO.on||hold||!boostLive(r))return;   // only a contact the boost (or an armed Fuze) powered (physics.js): a strike, not a pin, tap, slide or bounce
  const w=(r.pwAt||0)-S.time;
  if(w>0&&w<=BO.gap)return;                                // one a swing (a stamp left from the last match is further out than the gap)
  const v=b.v,sp=Math.hypot(v.x,v.y,v.z);
@@ -213,7 +212,7 @@ function boostGlow(rdt){
  if(!BOS.col&&typeof vfxLin==='function')boostSetup();
  const live=S.phase!=='menu',hide=S.phase==='replay',fxp=boostFxOn(),G=BO.glow,E=BO.end,SM=BO.smear,PL=G.pool;
  for(let t=0;t<2;t++){
-  const T=BOG.tm[t],until=S.eff[t].boost,on=live&&until>S.time;
+  const T=BOG.tm[t],until=Math.max(S.eff[t].boost,S.fuze?fuzeUntil(t):0),on=live&&until>S.time;   // an armed Fuze (js/fuze.js) glows as a boost
   if(on&&(!T.live||until>T.until+0.5))boostOnset(t,T,until,!T.live);
   else if(!on&&T.live)boostEnd(t,T,live);
   const P=BOG.pts[t],Q=BOG.pool[t];

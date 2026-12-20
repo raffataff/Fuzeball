@@ -53,6 +53,7 @@ function syncDisplayUI(){                                     // push cfg → di
  $('optMarks').checked=cfg.marks!==false;
  $('optRodHoles').checked=cfg.rodHoles!==false;
  $('optAtmos').value=cfg.atmos;
+ $('optKickGuide').checked=cfg.kickGuide!==false;
  $('optPinHint').checked=cfg.pinHint!==false;
  $('optScoreboard').checked=cfg.scoreboard!==false;
  $('optWalkout').value=cfg.walkout||'full';
@@ -368,6 +369,7 @@ function bindOptions(){
  $('optRodHoles').onchange=e=>{cfg.rodHoles=e.target.checked;saveCfg();};   // rings settle back to their authored look on their own
  // off <-> on recompiles every material once (fog is a shader define); low <-> high only moves uniforms
  $('optAtmos').onchange=e=>{cfg.atmos=e.target.value;cfg.gfxPreset='custom';$('optPreset').value='custom';applyFog();saveCfg();};
+ $('optKickGuide').onchange=e=>{cfg.kickGuide=e.target.checked;saveCfg();};
  $('optPinHint').onchange=e=>{cfg.pinHint=e.target.checked;saveCfg();};   // hud.js reads it live, so it takes effect mid-match
  $('optScoreboard').onchange=e=>{cfg.scoreboard=e.target.checked;saveCfg();};   // hud.js reads it live
  $('optWalkout').onchange=e=>{cfg.walkout=e.target.value;saveCfg();};      // the next match start reads it (js/show.js)

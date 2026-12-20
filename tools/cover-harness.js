@@ -95,14 +95,15 @@ function suite(X){
   ok('…and over the table it leaves well under 60% of what the shared line did',sumFit<0.6*sumLine,'fit '+sumFit.toFixed(0)+' vs line '+sumLine.toFixed(0));}
  {const T=table(X);const L=lineOffsets(X,T,28,0),line=open(X,[...live(T.gk,L.g),...live(T.df,L.d)],28,0,gx);
   ok('sanity: both rods on one line leave a lot of the mouth open (the thing being fixed)',line>8,'open='+line.toFixed(1));}
- {const T=table(X);const s=pairSolve(X,T,28,0),w=widest(X,[...live(T.gk,s.og),...live(T.df,s.od)],28,0,gx),tot=open(X,[...live(T.gk,s.og),...live(T.df,s.od)],28,0,gx);
-  ok('the gaps are even: no single gap holds most of what is open',w<0.55*tot,'widest '+w.toFixed(1)+' of '+tot.toFixed(1));}
- {let worst=0;const T=table(X);
+ {const T=table(X),sh0=CV.short.on;CV.short.on=false;const s=pairSolve(X,T,28,0);CV.short.on=sh0;const w=widest(X,[...live(T.gk,s.og),...live(T.df,s.od)],28,0,gx),tot=open(X,[...live(T.gk,s.og),...live(T.df,s.od)],28,0,gx);
+  ok('with the short line off, the gaps are even: no single gap holds most of what is open',w<0.55*tot,'widest '+w.toFixed(1)+' of '+tot.toFixed(1));}
+ {let worst=0;const T=table(X),sh0=CV.short.on;CV.short.on=false;
   for(const [bx,bz] of balls){const s=pairSolve(X,T,bx,bz);
    // brute force the best pair on the same line test (coarse), the fit should be near it
    let best=1e9;for(let g=-10;g<=10;g+=1)for(let d=-18;d<=18;d+=1.5){const o=open(X,[...live(T.gk,g),...live(T.df,d)],bx,bz,gx);if(o<best)best=o;}
    const fit=open(X,[...live(T.gk,s.og),...live(T.df,s.od)],bx,bz,gx);worst=Math.max(worst,fit-best);}
-  ok('the fit is within 2.5u of the best open width a brute-force search can find (the real ball is the shot point)',worst<2.5,'worst excess '+worst.toFixed(1));}
+  CV.short.on=sh0;
+  ok('with the short line off, the fit is within 2.5u of the best open width a brute-force search can find (the real ball is the shot point)',worst<2.5,'worst excess '+worst.toFixed(1));}
  {const T=table(X);const a=pairSolve(X,T,28,8);T.gk1.cvM=0;T.df1.cvM=0;call(X,T.df1,-28,8);call(X,T.gk1,-28,8);
   ok('blue mirrors red (same offsets for the mirrored ball)',Math.abs(a.og-T.gk1.cvO)<1e-9&&Math.abs(a.od-T.df1.cvO)<1e-9,'red '+a.og+','+a.od+' blue '+T.gk1.cvO+','+T.df1.cvO);}
  {let over=null;for(const [bx,bz] of balls){const T=table(X);const s=pairSolve(X,T,bx,bz);
@@ -168,9 +169,12 @@ function suite(X){
   ok('a fast ball close in leaves it none',fast===0,'R='+fast);
   ok('even a ball at rest, a few units out, leaves only a short slide (it gets there in a second), at the covering rod\'s own slide speed',near>0&&near<10&&Math.abs(near-sp*CV.slide*Math.max(0,3/CV.vFloor-CV.slack))<1e-9,'R='+near);
   ok('a rod whose ball is already in its play zone is not budgeted (it is not the one covering)',inside===CV.reachMax);}
- {const T=table(X);const bx=-37.5+12,bz=14;const iz=bz*(1-clamp((T.df.x-bx)/(-60-bx),0,1));
-  const zFast=call(X,T.df,bx,bz,DT,-90,0);ok('a fast ball close in puts the DEF back on the old ball-to-goal line',Math.abs(zFast-iz)<1e-9,'z='+zFast+' line '+iz);
-  const T2=table(X);const zRest=call(X,T2.df,bx+30,bz,DT,0,0);const iz2=bz*(1-clamp((T2.df.x-(bx+30))/(-60-(bx+30)),0,1));
+ {const T=table(X);const bx=-37.5+X.AIC.defend.engage+3,bz=6;
+  const zIn=call(X,T.df,bx,bz,DT,-90,0);ok('a fast shot going in puts the DEF on the ball\'s own line',Math.abs(zIn-bz)<1e-9,'z='+zIn+' ball '+bz);
+  const Tw=table(X),bw=20,izw=bw*(1-clamp((Tw.df.x-bx)/(-60-bx),0,1)),zW=call(X,Tw.df,bx,bw,DT,-90,0);
+  ok('...one going well wide of the post on the old ball-to-goal line',Math.abs(zW-izw)<1e-9,'z='+zW+' line '+izw);
+  const bx0=-37.5+12,bz0=14;
+  const T2=table(X);const zRest=call(X,T2.df,bx0+30,bz0,DT,0,0);const iz2=bz0*(1-clamp((T2.df.x-(bx0+30))/(-60-(bx0+30)),0,1));
   ok('...while a ball at rest further out leaves it in its slot, off the line',Math.abs(zRest-iz2)>1,'z='+zRest+' line '+iz2);}
  {const T=table(X);const bx=12,bz=14;CV.mix=1;const z1=call(X,T.df,bx,bz);const iz=bz*(1-clamp((T.df.x-bx)/(-60-bx),0,1));
   const T2=table(X);CV.mix=0;const z0=call(X,T2.df,bx,bz);const T3=table(X);CV.mix=0.5;const zh=call(X,T3.df,bx,bz);CV.mix=1;
@@ -211,13 +215,14 @@ function suite(X){
   ok('a change of mode (mate goes busy) re-solves at once, inside the cadence',T.df.cvM===1&&T.df.cvO!==was);}
 
  // ---- search ---------------------------------------------------------------------------------------------
- {let worst=0,at=null;
+ {let worst=0,at=null;const sh0=CV.short.on;CV.short.on=false;
   const cost=(T,ox,oz,og,od)=>{let k=X.coverMen(T.df,od,ox,oz,gx,0);k=X.coverMen(T.gk,og,ox,oz,gx,k);return X.coverGap(k,X.F.goalHalf*CV.mouth)+CV.travel*(Math.abs(og-T.gk.target)+Math.abs(od-T.df.target));};
   let s0=7;const rnd=()=>{s0=(s0*1664525+1013904223)>>>0;return s0/4294967296;};
   for(let n=0;n<240;n++){const T=table(X);let ox=-40+rnd()*60,oz=(rnd()*2-1)*28;
    if(n%2){const o0=X.coverFit(ox,oz,gx,[T.gk,T.df]);T.gk.target=o0[0];T.df.target=o0[1];ox+=rnd()*3-1.5;oz+=rnd()*3-1.5;}   // half the trials start from a fitted pair and a ball that has moved a little: the state that matters
    else{T.gk.target=(rnd()*2-1)*10;T.df.target=(rnd()*2-1)*18;}
    const o=X.coverFit(ox,oz,gx,[T.gk,T.df]);const d=cost(T,ox,oz,o[0],o[1])-cost(T,ox,oz,T.gk.target,T.df.target);if(d>worst){worst=d;at=[ox.toFixed(0),oz.toFixed(0)];}}
+  CV.short.on=sh0;
   ok('the fit is never worse than leaving both rods where they are (the coarse grid alone would flip a pair that is already well placed)',worst<1e-9,'worst '+worst.toFixed(3)+' at '+at);}
  {let over=null;
   for(const [bx,bz] of balls){const T=table(X);T.gk.maxOff=2;T.df.maxOff=3;const s=pairSolve(X,T,bx,bz);if(Math.abs(s.og)>2+1e-9||Math.abs(s.od)>3+1e-9)over=[bx,bz,s.og,s.od];}
@@ -275,20 +280,50 @@ function suite(X){
   ok('...not once a human holds it, an action owns it, it swings, or it is not covering',X.coverSlide(r,{})===1&&X.coverSlide(Object.assign({},r,{act:'catch'}),null)===1&&X.coverSlide(Object.assign({},r,{kickT:0.02}),null)===1&&X.coverSlide(Object.assign({},r,{cvOn:false}),null)===1);}
 
  // ---- steady ---------------------------------------------------------------------------------------------
- {const run=(zs,bx)=>{const T=table(X);T.gk.cvM=0;T.df.cvM=0;let prev=null,jump=0;
+ {const lineOff=(r,bx,bz)=>{const m=X.F.goalHalf*CV.mouth,gz=clamp(bz,-m,m),t=(r.x-bx)/(gx-bx);if(t<=0||t>1)return 99;const zl=bz+(gz-bz)*t;let d=99;r.baseZ.forEach(b=>d=Math.min(d,Math.abs(zl-b-r.offset)));return d;};
+  const run=(zs,bx)=>{const T=table(X);T.gk.cvM=0;T.df.cvM=0;let prev=null,steps=0,open=0,wig=0;const last=[null,null];
    for(const bz of zs){T.gk.aiBX=T.df.aiBX=bx;
     for(let s=0;s<10;s++){const zD=call(X,T.df,bx,bz),zG=call(X,T.gk,bx,bz);
      const tg=clamp(zG,-T.gk.maxOff,T.gk.maxOff),td=clamp(zD-T.df.baseZ[T.df.aiMan],-T.df.maxOff,T.df.maxOff);
-     for(const [r,t] of [[T.gk,tg],[T.df,td]]){r.target=t;r.offset+=clamp(t-r.offset,-40*DT,40*DT);}}
-    const cur=[T.gk.target,T.df.target];if(prev)jump=Math.max(jump,Math.abs(cur[0]-prev[0]),Math.abs(cur[1]-prev[1]));prev=cur;}
-   return jump;};
+     for(const [r,t] of [[T.gk,tg],[T.df,td]]){r.target=t;r.offset+=clamp(t-r.offset,-40*DT,40*DT);}
+     steps++;if(Math.min(lineOff(T.gk,bx,bz),lineOff(T.df,bx,bz))>X.AIC.gapAim.blockR)open++;}
+    const cur=[T.gk.target,T.df.target];
+    if(prev)for(let i=0;i<2;i++){const j=cur[i]-prev[i];if(Math.abs(j)>6){if(last[i]&&Math.sign(j)!==last[i].s&&Math.abs(bz-last[i].z)<8)wig++;last[i]={s:Math.sign(j),z:bz};}}
+    prev=cur;}
+   return {open:open/steps,wig};};
   const up=[],dn=[];for(let z=-24;z<=24;z+=0.5){up.push(z);dn.unshift(z);}
-  const j=Math.max(run(up,-5),run(dn,-5),run(up,25),run(dn,25));
-  ok('a ball sweeping across the table moves the pair smoothly: no target jumps more than 4u in a half-unit of ball travel',j<4,'max jump '+j.toFixed(1));}
+  let op=0,wg=0;for(const bx of [-24,-5,25])for(const zs of [up,dn]){const q=run(zs,bx);op=Math.max(op,q.open);wg+=q.wig;}
+  ok('A BALL SWEEPING ACROSS: the short line stays inside blockR of a man on 97% of steps, at hold, MID and far distances',op<0.03,'open '+(op*100).toFixed(1)+'%');
+  ok('...and no rod wig-wags (a move over 6u straight back the other way within 8u of ball travel)',wg===0,'wig-wags '+wg);}
  {const T=table(X);
   const a=(()=>{T.gk.target=4.3;T.df.target=-15;T.gk.cvM=0;T.df.cvM=0;call(X,T.df,12,0);return T.gk.cvO;})();
   const b=(()=>{T.gk.target=-4.3;T.df.target=15;T.gk.cvM=0;T.df.cvM=0;call(X,T.df,12,0);return T.gk.cvO;})();
   ok('with the ball dead centre the pair keeps the side it is on (hysteresis), whichever it is',a>0&&b<0,'a='+a+' b='+b);}
+ // ---- the short line -------------------------------------------------------------------------------------------
+ {const SH=CV.short,m=X.F.goalHalf*CV.mouth;
+  const lo=(r,o,bx,bz)=>{const gz=clamp(bz,-m,m),t=(r.x-bx)/(gx-bx),zl=bz+(gz-bz)*t;let d=99;r.baseZ.forEach(b=>d=Math.min(d,Math.abs(zl-b-o)));return d;};
+  let bad=null,eng=true;
+  for(const bx of [-37.5+CV.defAhead+1,-24,-20,-5,8])for(const bz of [-26,-16,-8,-3,0,4,10,18,26]){const T=table(X);const s=pairSolve(X,T,bx,bz);
+   if(T.df.cvM!==2)eng=false;const d=Math.min(lo(T.gk,s.og,bx,bz),lo(T.df,s.od,bx,bz));if(d>SH.tol+0.3&&!bad)bad=[bx,bz,d.toFixed(2)];}
+  ok('A HELD BALL: from defAhead in front of the DEF out to a MID hold, the DEF is in the pair fit',eng);
+  ok('...and one of the pair stands within tol of the short line (ball to the nearest point of the mouth)',bad===null,'at '+bad);
+  const T=table(X);T.df.offset=T.df.target=0;T.df.cvM=0;const zn=call(X,T.df,-37.5+CV.defAhead-1,6);
+  ok('...nearer than defAhead the DEF plays the ball (no cover z)',zn!==zn);}
+ {const T=table(X);const s=pairSolve(X,T,-24,3);ok('the DEF names the man the fit used for man selection (cvMan)',T.df.cvMan===T.df.aiMan&&T.df.cvMan>=0,'cvMan '+T.df.cvMan+' aiMan '+T.df.aiMan);}
+ {const SH=CV.short,m=X.F.goalHalf*CV.mouth;
+  const keep=(df)=>{const T=table(X);T.df.human=true;T.df.offset=T.df.target=df;T.gk.cvM=0;const z=call(X,T.gk,-24,0);return z;};
+  const off=keep(18),on=keep(12);
+  ok('KEEPER BACKSTOP: a human DEF off the short line, the keeper stands on it',Math.abs(off)<=SH.tol+1e-9,'z '+off);
+  const T=table(X);T.df.human=true;T.df.offset=T.df.target=12;T.gk.cvM=0;const z0=call(X,T.gk,-24,0),T2=table(X);T2.df.human=true;T2.df.offset=T2.df.target=12;T2.gk.cvM=0;const sh0=SH.on;SH.on=false;const z1=call(X,T2.gk,-24,0);SH.on=sh0;
+  ok('...a DEF on it, the keeper covers a side (its fit, not the line)',Math.abs(on)>SH.tol+1&&Math.abs(z0-z1)<1e-9,'z '+on+' fit with no line '+z1);}
+ {const T=table(X);T.gk.act='retrieve';T.gk.offset=-6;T.gk.target=8;T.df.cvM=0;call(X,T.df,-20,4);const a=T.df.cvO;
+  const T2=table(X);T2.gk.act='retrieve';T2.gk.offset=-6;T2.gk.target=-6;T2.df.cvM=0;call(X,T2.df,-20,4);
+  ok('a mate in an action is fitted around where it stands, not where it is heading',Math.abs(a-T2.df.cvO)<1e-9,'heading '+a+' standing '+T2.df.cvO);}
+ {const lo=(T,o)=>Math.min(...T.df.baseZ.map(b=>Math.abs(b+o-4)));
+  const T=table(X);T.gk.human=true;T.gk.offset=T.gk.target=4;T.df.cvM=0;call(X,T.df,-24,4);
+  const T2=table(X);T2.gk.act='retrieve';T2.gk.offset=T2.gk.target=4;T2.df.cvM=0;call(X,T2.df,-24,4);
+  ok('a human keeper on the short line holds it: the AI DEF covers elsewhere',lo(T,T.df.cvO)>CV.short.tol+1,'DEF off the line '+lo(T,T.df.cvO).toFixed(2));
+  ok('...a busy AI keeper on it does not: the DEF still stands on it',lo(T2,T2.df.cvO)<=CV.short.tol+0.3,'DEF off the line '+lo(T2,T2.df.cvO).toFixed(2));}
  return R;
 }
 
@@ -309,7 +344,7 @@ const MUT=[
  {n:'the pair is fitted even when the mate is in an action',part:'cover',from:'&&!mate.act&&!mate.force&&',to:'&&'},
  {n:'a benched mate is planned for like a free one',part:'cover',from:'&&isActiveRod(mate),mode=',to:',mode='},
  {n:'a mate in the dead-ball push is planned for',part:'cover',from:'&&!mate.force&&',to:'&&'},
- {n:'the man is not named (man selection would pick the first reachable one and move the rod 24u)',part:'cover',from:'r.aiMan=mi;',to:''},
+ {n:'the man is not named (man selection would pick the first reachable one and move the rod 24u)',part:'cover',from:'r.aiMan=r.cvMan=mi;',to:''},
  {n:'a hidden training rod is planned around as if it stood there',part:'cover',from:'if(!mate||mate.trnHidden){',to:'if(!mate){'},
  {n:'the keeper covers while it plays the ball',part:'cover',from:'if(gk?!gEng&&!wide:!dEng)',to:'if(gk?false:!dEng)'},
  {n:'the defender covers while it plays the ball (slides in off the ball)',part:'cover',from:'if(gk?!gEng&&!wide:!dEng)',to:'if(gk?!gEng&&!wide:false)'},
@@ -320,8 +355,8 @@ const MUT=[
  {n:'a wide ball keeps the keeper on the budget (stays on its line past the keeper)',part:'cover',from:'(wide?lerp(CV.reachMax,Rb,shot):Math.min(Rb,CV.playReach))',to:'(wide?Rb:Math.min(Rb,CV.playReach))'},
  {n:'a wide ball flying at the goal gets the full reach',part:'cover',from:'(wide?lerp(CV.reachMax,Rb,shot):Math.min(Rb,CV.playReach))',to:'(wide?CV.reachMax:Math.min(Rb,CV.playReach))'},
  {n:'the pair is fitted while the DEF is still playing the ball (no mate hold)',part:'cover',from:'const pair=dEng&&gEng&&',to:'const pair=gEng&&'},
- {n:'the reach budget is gone (a rod stays in its slot however fast the ball)',part:'cover',from:'const cz=iz+clamp((z-iz)*CV.mix,-R,R);',to:'const cz=iz+clamp((z-iz)*CV.mix,-1e9,1e9);'},
- {n:'the mix is ignored (always the full split)',part:'cover',from:'const cz=iz+clamp((z-iz)*CV.mix,-R,R);',to:'const cz=iz+clamp((z-iz),-R,R);'},
+ {n:'the reach budget is gone (a rod stays in its slot however fast the ball)',part:'cover',from:'const cz=ln+clamp((z-ln)*CV.mix,-R,R);',to:'const cz=ln+clamp((z-ln)*CV.mix,-1e9,1e9);'},
+ {n:'the mix is ignored (always the full split)',part:'cover',from:'const cz=ln+clamp((z-ln)*CV.mix,-R,R);',to:'const cz=ln+clamp((z-ln),-R,R);'},
  {n:'the keeper never follows a shot (the cover answer only)',part:'cover',from:'if(!gk||!(shot>0)||!CV.gkFollow)return cz;',to:'return cz;'},
  {n:'the DEF follows the shot too',part:'cover',from:'if(!gk||!(shot>0)',to:'if(!(shot>0)'},
  {n:'the read ignores the anticipation stat (every keeper leads perfectly)',part:'cover',from:'*DIFFS[teamDiff(r.team)].pred*stPred(r)',to:''},
@@ -335,7 +370,7 @@ const MUT=[
  {n:'a ball flying at the goal stays an assumed shot behind the DEF (no speed fade)',part:'cover',from:'clamp((close-CV.shotV[0])/(CV.shotV[1]-CV.shotV[0]),0,1)',to:'0'},
  {n:'the keeper has no window while the DEF plays',part:'cover',from:'(wide?lerp(CV.reachMax,Rb,shot):Math.min(Rb,CV.playReach))',to:'(wide?lerp(CV.reachMax,Rb,shot):Rb)'},
  {n:'the shot point is always the assumed one (the real ball is ignored)',part:'cover',from:'ox=lerp(d.x+dir*CV.nomAhead,bx,s)',to:'ox=d.x+dir*CV.nomAhead'},
- {n:'the shot point is always the real ball (a ball behind the DEF has nothing to shade)',part:'cover',from:'s=Math.max(clamp((relD-E)/CV.blend,0,1),shot)',to:'s=1'},
+ {n:'the shot point is always the real ball (a ball behind the DEF has nothing to shade)',part:'cover',from:'s=Math.max(clamp((relD-CV.defAhead)/CV.blend+1,0,1),shot)',to:'s=1'},
  {n:'the cadence is ignored (a solve every step)',part:'cover',from:'if(r.cvM!==mode||(r.cvT-=dt)<=0){',to:'if(true){'},
  {n:'a mode change waits out the cadence',part:'cover',from:'if(r.cvM!==mode||(r.cvT-=dt)<=0){',to:'if(r.cvM===undefined||(r.cvT-=dt)<=0){'},
  {n:'the polish steps ignore the slide limit',part:'cover',from:'o[j]=clamp(p[j]+sg*s,-mine[j].maxOff,mine[j].maxOff);',to:'o[j]=p[j]+sg*s;'},
@@ -362,12 +397,22 @@ const MUT=[
  {n:'a covering rod slides at its plain speed',part:'cover',from:'r.kickT<0?AIC.cover.slide:1)',to:'r.kickT<0?1:1)'},
  {n:'a covering rod keeps the lift while an action owns it',part:'cover',from:'r.cvOn&&!r.act&&r.kickT<0?',to:'r.cvOn&&r.kickT<0?'},
  {n:'a human-held rod gets the lift',part:'cover',from:'return uSeat?1:(',to:'return ('},
+ {n:'the DEF covers only from the engage distance (not defAhead)',part:'cover',from:'dEng=relD>CV.defAhead||',to:'dEng=relD>E||'},
+ {n:'the short line is free in the fit',part:'cover',from:'c+=shortCost(tag(),SH.cover*',to:'c+=0*shortCost(tag(),SH.cover*'},
+ {n:'the line holder swaps for free',part:'cover',from:'ch[0]!==lh[0]?SH.swap:',to:'ch[0]!==lh[0]?0:'},
+ {n:'the holder\'s mate crosses the line for free (the keeper wig-wags)',part:'cover',from:'ch!==lh?SH.side:0',to:'0'},
+ {n:'no keeper backstop',part:'cover',from:'co=clamp(clamp(co,lo-SH.tol,lo+SH.tol),-r.maxOff,r.maxOff);',to:''},
+ {n:'a fast shot falls back to the goal centre line',part:'cover',from:'ln=lerp(iz,bzp,shot*fo);',to:''},
+ {n:'a mate in an action is fitted around its target',part:'cover',from:'coverFit(ox,oz,gx,[r],mate,mate.offset,s,',to:'coverFit(ox,oz,gx,[r],mate,mate.target,s,'},
+ {n:'the DEF\'s fitted man is not handed to man selection',part:'cover',from:'r.aiMan=r.cvMan=mi;',to:'r.aiMan=mi;'},
+ {n:'a busy AI mate holds the short line for the fitted rod',part:'cover',from:'let d=hold&&ht?shortOff(',to:'let d=hold?shortOff('},
+ {n:'a human mate on the short line never holds it (the rods stack)',part:'cover',from:'let d=hold&&ht?shortOff(',to:'let d=false?shortOff('},
  {n:'a removed man still casts a shadow',part:'cover',from:'for(let i=0;i<r.baseZ.length;i++){if(!manLive(r,i))continue;const c=oz+',to:'for(let i=0;i<r.baseZ.length;i++){const c=oz+'}
 ];
-let missed=0;
+let missed=0;const passB=new Set(base.filter(t=>t.ok).map(t=>t.name));
 for(const m of MUT){
- let failed=0;
- try{for(const t of suite(boot(m)))if(!t.ok)failed++;}catch(e){failed=1;}
+ let X;try{X=boot(m);}catch(e){missed++;console.log('  MUTATION DRIFTED: '+m.n+' ('+e.message+')');continue;}
+ let failed=0;try{for(const t of suite(X))if(!t.ok&&passB.has(t.name))failed++;}catch(e){failed=1;}
  if(!failed){missed++;console.log('  MUTATION SURVIVED: '+m.n);}
 }
 console.log('  '+(MUT.length-missed)+'/'+MUT.length+' mutations caught');

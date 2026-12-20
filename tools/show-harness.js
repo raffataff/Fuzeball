@@ -17,7 +17,7 @@ var rods=[-52.5,-37.5,-22.5,-7.5,7.5,22.5,37.5,52.5].map(function(x,i){var t=[0,
 var TN=['Red Rovers','Blue Comets'],TC=['#c8102e','#1e5bd8'];
 function teamName(t){return TN[t];}function teamCol(t){return TC[t];}function teamDiff(t){return 'pro';}
 var LIM=0;function gameTimeLimit(){return LIM;}
-function curSkin(id){return 'wood';}
+function curSkin(id){return cfg.skins[id]||CONFIG.tables[id].defSkin;}
 var SIDE=-1;function camTeamSide(){return SIDE;}function camRod(i){return null;}
 function kitLin(h){return new THREE.Color(h);}
 function warmPush(g){WARM.push(g);}function renderDirty(){DIRTY++;}
@@ -91,7 +91,7 @@ function boards(X){
  reset(X);ok(P().join('|')==='FUZE|BALL','the menu: FUZE BALL');
  S.phase='play';S.trn={};ok(P().join('|')==='FUZE|BALL','training shows the same');S.trn=null;
  S.phase='count';S.countT=X.MATCH.countIn+1;X.SHW.on=true;ok(P().join('|')==='RED ROVERS|BLUE COMETS','the walkout names the teams, left board team 0');X.SHW.on=false;
- S.phase='play';S.score=[2,1];S.matchTime=83;X.LIM=0;ok(P().join('|')==='2-1|1:23','untimed: score and the time played');
+ S.phase='play';S.score=[2,1];S.matchTime=83.7;X.LIM=0;ok(P().join('|')==='2-1|1:23','untimed: score and whole seconds played');
  X.LIM=300;ok(P()[1]==='3:37','timed: the time left ('+P()[1]+')');
  S.suddenDeath=true;ok(P()[1]==='GOLDEN GOAL ~','level at time-up: GOLDEN GOAL scrolls');S.suddenDeath=false;
  const sc=X.shPages()[0][0];ok(sc[0][1]!==sc[2][1]&&sc[1][1]==='#f0b24a','the score digits are in their kits, the dash in the board colour');
@@ -108,15 +108,34 @@ function boards(X){
  ok(X.shTW([['1:1','#fff']])===5+1+1+1+5,'a colon is one dot wide between digits ('+X.shTW([['1:1','#fff']])+')');
  // redraw only on a change
  reset(X);S.phase='play';S.score=[0,0];X.shBoardsTick();
- ok(X.SH.bd&&X.SH.bd.length===B.at.length,'one board per `at` ('+(X.SH.bd&&X.SH.bd.length)+')');
+ ok(X.SH.bd&&X.SH.bd.length===B.at.length,'one shared display per page');
  ok(X.log.warm.length===1,'the boards join the warm queue');
  const v0=X.SH.bd.map(d=>d.tex.version),dr0=X.dirty;
  X.shBoardsTick();X.shBoardsTick();
  ok(X.SH.bd.every((d,i)=>d.tex.version===v0[i])&&X.dirty===dr0,'a frame with nothing new uploads nothing');
  S.score=[1,0];X.shBoardsTick();ok(X.SH.bd[0].tex.version===v0[0]+1&&X.SH.bd[1].tex.version===v0[1],'a goal redraws the score board only');
- ok(X.SH.bd.every(d=>d.me.position.z<-33.9&&Math.abs(d.me.position.x)>9),'the boards sit on the far wall, off the centre line');
- X.cfg.table='arena';X.SHC.board.tables.arena=[[1,2,3],[4,5,6]];X.shBoardsTick();ok(X.SH.bd[0].me.position.x===1&&X.SH.bd[1].me.position.z===6,'a table may place its own');
- delete X.SHC.board.tables.arena;
+ S.score=[12,10];S.matchTime=754;X.shBoardsTick();
+ ok(P().join('|')==='12-10|12:34'&&X.shPages().every(p=>X.shTW(p[0])<=B.cols),'double digits fit both boards without scrolling');
+ const panels=SH.bd.slice(),versions=panels.map(d=>d.tex.version);
+ for(const [id,T] of Object.entries(X.CONFIG.tables))for(const sk in T.skins){
+  X.cfg.table=id;X.cfg.skins[id]=sk;X.shBoardsTick();
+  const at=B.tables[id]||B.at,wall=-X.F.W/2,metal=X.CONFIG.goalFinishes[id][sk][1];
+  ok(SH.bd.length===2&&SH.bd.every(({me,rim},i)=>{
+   const p=me.position,box=new X.THREE.Box3().setFromObject(me);
+   return me.visible&&me.children.includes(rim)&&rim.visible&&rim.material.color.getHex()===metal&&
+    p.equals(new X.THREE.Vector3(...at[i]))&&p.z>wall+.18&&box.min.z<=wall&&box.max.y<=(T.wallH||X.F.wallH)&&
+    box.min.y>(T.bowl?.creaseR||0)&&Math.abs(p.x)>9;
+  }),id+'/'+sk+' mounts score and clock clear of rail trim with matching metal');
+  ok(SH.bd.every(({me,rim,opposite})=>{
+   if(!opposite||!opposite.visible||opposite.parent!==me.parent)return false;
+   const p=me.position,q=opposite.position,face=opposite.getWorldDirection(new X.THREE.Vector3());
+   const up=new X.THREE.Vector3(0,1,0).transformDirection(opposite.matrixWorld);
+   return near(q.x,-p.x)&&near(q.y,p.y)&&near(q.z,-p.z)&&near(face.z,-1)&&near(up.y,1)&&
+    opposite.material===me.material&&opposite.children[0]?.material===rim.material;
+  }),id+'/'+sk+' shows the same upright score on the left and clock on the right from the opposite side');
+  ok(SH.bd.every((d,i)=>d===panels[i]&&d.tex.version===versions[i]),id+'/'+sk+' reuses unchanged panels');
+ }
+ X.cfg.table='classic';X.cfg.skins={};X.shBoardsTick();
  // a scroll starts in view and moves a dot per 1/scroll s
  SH.t+=0.37;SH.goal={team:0,t:SH.t};X.shBoardsTick();const x0=+X.SH.bd[0].key.split('|')[0];
  SH.t+=1/B.scroll+1e-6;X.shBoardsTick();const x1=+X.SH.bd[0].key.split('|')[0];
@@ -302,7 +321,8 @@ const MUT=[
  ['if(W)return [one(teamName(0),tc(0)),one(teamName(1),tc(1))];','if(W)return [one(teamName(1),tc(1)),one(teamName(0),tc(0))];','the names on the wrong boards'],
  ["if(g&&SH.t-g.t<B.goalT){const m=one('GOAL! '+teamName(g.team)+' ',tc(g.team),true);return [m,m];}","if(g){const m=one('GOAL! '+teamName(g.team)+' ',tc(g.team),true);return [m,m];}",'the GOAL scroll never ends'],
  ['if(SH.shot&&SH.t-SH.shot.t<B.speedT)','if(SH.shot)','the speed never goes'],
- ['return [sc,one(shClock(lim>0?lim-S.matchTime:S.matchTime),A)];','return [sc,one(shClock(S.matchTime),A)];','a timed match counts up'],
+ ['return [sc,one(shClock(lim),A)];','return [sc,one(shClock(0),A)];','a timed match counts up'],
+ ['Math.floor(S.matchTime||0)','Math.ceil(S.matchTime||0)','an untimed clock runs ahead of the HUD'],
  ["if(S.suddenDeath)return [sc,one('GOLDEN GOAL ',A,true)];",'','no golden goal'],
  ["const sc=[[[String(S.score[0]),tc(0)],['-',A],[String(S.score[1]),tc(1)]],false];","const sc=[[[String(S.score[0]),A],['-',A],[String(S.score[1]),A]],false];",'the score loses its kits'],
  ['if(key===d.key)continue;','','every frame uploads'],
@@ -311,6 +331,12 @@ const MUT=[
  ['for(let k=0;k<F2[1];k++)if(b&(16>>(F2[0]+k)))','for(let k=0;k<5;k++)if(b&(16>>k))','glyphs drawn untrimmed'],
  ["if(typeof warmPush==='function')warmPush(g);",'','the boards compile on their first frame'],
  ["const B=SHC.board,at=(B.tables&&B.tables[cfg.table])||B.at;","const B=SHC.board,at=B.at;",'tables never place their own'],
+ ['SH.bt!==cfg.table||SH.bs!==skin','SH.bt!==cfg.table','the frame keeps the previous skin finish'],
+ ['p[0],p[1],p[2]','p[0],p[1],-33.96','the glass sinks behind the rail lights'],
+ ['me.add(rim);','','the metal frame is detached'],
+ ['opposite.rotation.y=Math.PI','opposite.rotation.x=Math.PI','the other side reads upside down'],
+ ['opposite.position.set(-p[0]','opposite.position.set(p[0]','score and clock swap sides'],
+ ['g.add(me,opposite)','g.add(me)','the opposite rail has no displays'],
  ['return SHC.lines&&SHC.lines.on?((L&&L.mode)||SHC.lines.mode):\'off\';','return (L&&L.mode)||SHC.lines.mode;','lines.on false still glows'],
  ['if(!m||!S.show||!SHC.lines||!SHC.lines.on||m.userData.shLines)return;','if(!m||!S.show||!SHC.lines||!SHC.lines.on)return;','a material is patched twice'],
  ["m.customProgramCacheKey=()=>'shLines';","m.customProgramCacheKey=()=>'shLines'+Math.random();",'a program per pitch'],

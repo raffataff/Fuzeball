@@ -486,7 +486,7 @@ function sliceFn(src,name){
  for(let d=0,j=src.indexOf('{',s);j<src.length;j++){const c=src[j];if(c==='{')d++;else if(c==='}'&&--d===0)return src.slice(s,j+1);}
  throw new Error('unbalanced '+name);
 }
-const SRC=rd('js/boost.js')+NL+sliceFn(rd('js/physics.js'),'boostSwing');   // the strike test is physics.js's: the hit shows where the boost powered it
+const SRC=rd('js/boost.js')+NL+sliceFn(rd('js/physics.js'),'boostLive')+NL+sliceFn(rd('js/physics.js'),'boostSwing');   // the strike test is physics.js's: the hit shows where the boost powered it
 const base=run(SRC);
 console.log('boost harness: '+base.pass+' assertions, '+base.fail+' failing');
 for(const f of base.fails)console.log('  FAIL '+f);
@@ -497,9 +497,9 @@ function mutate(from,to,label){
  return {broke:r.fail>base.fail};
 }
 const MUT=[
- ['if(!BO.on||hold||!(S.eff[r.team].boost>S.time))return;','if(!BO.on||hold)return;','an unboosted team fires'],
- ['if(!BO.on||hold||!(S.eff[r.team].boost>S.time))return;','if(!BO.on||!(S.eff[r.team].boost>S.time))return;','a held ball fires'],
- ['if(!boostSwing(r))return;','','a slide fires'],
+ ['(S.eff[r.team].boost>S.time||(!!S.fuze&&fuzeArmed(r)))&&boostSwing(r)','boostSwing(r)','an unboosted team fires'],
+ ['if(!BO.on||hold||!boostLive(r))return;','if(!BO.on||!boostLive(r))return;','a held ball fires'],
+ ['(S.eff[r.team].boost>S.time||(!!S.fuze&&fuzeArmed(r)))&&boostSwing(r)','(S.eff[r.team].boost>S.time||(!!S.fuze&&fuzeArmed(r)))','a slide fires'],
  ['return w>0&&(r.kickT>=0||','return (r.kickT>=0||','a kick held forward or coming back is a strike'],
  ['(r.kickT>=0||r.shotOn||','(r.shotOn||','a kick is not a strike'],
  ['||r.shotOn||(','||(','a charged stick swing is not a strike'],

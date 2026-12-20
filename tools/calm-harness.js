@@ -56,6 +56,12 @@ function suite(X){
   ok('a shot coming at the rod from far off, there inside t[0]: not calm',X.calmK(gk,sh)===0,X.calmK(gk,sh));
   const sl=ball(far,-(CM.ahead[1]+10)/(CM.t[1]*1.2));
   ok('...a slow ball coming at it, there after t[1]: still calm',X.calmK(gk,sl)===1,X.calmK(gk,sl));
+  const gr=rod(0,-52.5,{role:'GK'}),dr=rod(0,-37.5,{role:'DEF'}),mr=rod(0,-7.5,{role:'MID'});
+  ok('a keeper with the other team on the ball reads guard, not ahead: still awake inside guard[0]',X.calmK(gr,ball(-52.5+CM.guard[0]-1))===0&&CM.guard[0]>CM.ahead[0],'guard '+CM.guard+' ahead '+CM.ahead);
+  ok('...fully calm only past guard[1]',X.calmK(gr,ball(-52.5+CM.guard[1]+1))===1&&X.calmK(gr,ball(-52.5+CM.guard[1]-1))<1);
+  ok('...the DEF too',X.calmK(dr,ball(-37.5+CM.guard[0]-1))===0);
+  ok('...a MID keeps ahead',X.calmK(mr,ball(-7.5+CM.ahead[1]+1))===1);
+  X.S.lastTouch=0;ok('...and with its own team on the ball the keeper reads own',X.calmK(gr,ball(-52.5+CM.own[1]+1))===1);X.S.lastTouch=1;
   const aw=ball(far,200);
   ok('...a fast ball going away: still calm',X.calmK(gk,aw)===1);
   const on=CM.on;CM.on=false;
@@ -99,7 +105,9 @@ const res=suite(boot());let bad=0;
 for(const t of res){if(!t.ok)bad++;console.log((t.ok?'  ok    ':'  FAIL  ')+t.name+(t.ok||t.info===undefined?'':'   ['+t.info+']'));}
 console.log('  '+(res.length-bad)+' passed, '+bad+' failed');
 const MUT=[
- {n:'own possession ahead reads as the other team\'s',part:'calm',from:'S.lastTouch===r.team?CM.own:CM.ahead',to:'CM.ahead'},
+ {n:'own possession ahead reads as the other team\'s',part:'calm',from:'S.lastTouch===r.team?CM.own:',to:'false?CM.own:'},
+ {n:'the keeper and DEF guard is ignored',part:'calm',from:"CM.guard&&(r.role==='GK'||r.role==='DEF')?CM.guard:CM.ahead",to:'CM.ahead'},
+ {n:'every role guards',part:'calm',from:"CM.guard&&(r.role==='GK'||r.role==='DEF')?",to:'CM.guard?'},
  {n:'behind reads as ahead',part:'calm',from:'R=rel<0?CM.behind:',to:'R=rel<0?CM.ahead:'},
  {n:'the blue side is not mirrored',part:'calm',from:'const dir=r.team===0?1:-1,rel=(b.m.position.x-r.x)*dir',to:'const dir=1,rel=(b.m.position.x-r.x)*dir'},
  {n:'a ball coming at the rod fast stays calm',part:'calm',from:'if(c>0&&cl>0)c*=',to:'if(false)c*='},

@@ -6,7 +6,7 @@
 const STC=CONFIG.stats;
 function ST(r,k){
  const t=S.teamStats&&S.teamStats[r.team];
- const s=r.stats||(t&&!(t.aiOnly&&isUserRod(r))&&(t[r.role]||t.ALL)),v=s&&s[k];
+ const s=r.stats||(t&&!(t.aiOnly&&isUserRod(r))&&(t[r.role]||t.ALL)),v=s?s[k]:null;
  return v==null?STC.base:v;
 }
 // ---- difficulty builds ----

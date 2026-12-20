@@ -28,10 +28,11 @@ const ST=(r,k)=>(r.stats&&r.stats[k]!=null)?r.stats[k]:STC.base;
 const stCapFrac=new Function('ST','STC','clamp','return '+slice(rd('stats.js'),'stCapFrac'))(ST,STC,clamp);
 const S={time:0,eff:[{boost:-1},{boost:-1}]};
 const boostSwing=new Function('KICK','return '+slice(rd('physics.js'),'boostSwing'))(KICK);
+const boostLive=new Function('S','boostSwing','fuzeArmed','return '+slice(rd('physics.js'),'boostLive'))(S,boostSwing,()=>false);
 const SWC=CONFIG.swings;globalThis.SWC=SWC;
 const styleCfg=new Function('SWINGS','return '+slice(rd('rods.js'),'styleCfg'))(CONFIG.swings);
 const kickStyleCfg=new Function('styleCfg','return '+slice(rd('rods.js'),'kickStyleCfg'))(styleCfg);
-const capSpeed=new Function('KICK','clamp','stCapFrac','S','boostSwing','kickStyleCfg','return '+slice(rd('physics.js'),'capSpeed'))(KICK,clamp,stCapFrac,S,boostSwing,kickStyleCfg);
+const capSpeed=new Function('KICK','clamp','stCapFrac','S','boostSwing','kickStyleCfg','boostLive','return '+slice(rd('physics.js'),'capSpeed'))(KICK,clamp,stCapFrac,S,boostSwing,kickStyleCfg,boostLive);
 
 const C=KICK.cap,MV=BALL_TYPES.classic.maxV;
 const rod=(str,o={})=>Object.assign({team:0,stats:{str},shotOn:false,shotPow:1},o);
@@ -190,7 +191,7 @@ keepChecks(capSpeed);
 function mutate(label,src,find,repl,check){
  const m=src.replace(find,repl);
  if(m===src){fail++;fails.push('MUTATION DID NOT APPLY: '+label);return;}
- const f=new Function('KICK','clamp','stCapFrac','S','boostSwing','kickStyleCfg','return '+m)(KICK,clamp,stCapFrac,S,boostSwing,kickStyleCfg);
+ const f=new Function('KICK','clamp','stCapFrac','S','boostSwing','kickStyleCfg','boostLive','return '+m)(KICK,clamp,stCapFrac,S,boostSwing,kickStyleCfg,boostLive);
  const runM=(sp,r,sw,inSp)=>{const b={v:{x:sp,y:0,z:0},t:BALL_TYPES.classic};
   f(b,r,!!sw,(inSp||0)*(inSp||0));return Math.abs(b.v.x);};
  ok(check(runM),'G mutation caught: '+label);
@@ -208,12 +209,12 @@ mutate('a pin shot falls back to the plain ceiling',CS,/ if\(r\.kickStyle\)f\+=k
  rm=>Math.abs(rm(1e4,rod(5,{kickStyle:'pinShot',kickT:0.12}),true)-rm(1e4,rod(5,{kickT:0.12}),true))<1e-9);
 mutate('every swing gets the pin bonus',CS,/if\(r\.kickStyle\)f\+=kickStyleCfg\(r\)\.cap\|\|0;/,'f+=SWC.pinShot.cap;',
  rm=>Math.abs(rm(1e4,rod(5,{kickStyle:'pass',kickT:0.12}),true)-rm(1e4,rod(5,{kickStyle:'pinShot',kickT:0.12}),true))<1e-9);
-mutate('boost raises the ceiling of a touch that is not a strike',CS,'if(S.eff[r.team].boost>S.time&&boostSwing(r))','if(S.eff[r.team].boost>S.time)',
+mutate('boost raises the ceiling of a touch that is not a strike',CS,'if(boostLive(r))','if(S.eff[r.team].boost>S.time)',
  rm=>{S.eff[0].boost=1;S.time=0;const v=rm(184,rod(5,{kickT:-1,angVel:0,kickDir:1}));S.eff[0].boost=-1;return v>rm(184,rod(5,{kickT:-1,angVel:0,kickDir:1}));});
 function mutateK(label,src,find,repl){
  const m=src.replace(find,repl);
  if(m===src){fail++;fails.push('MUTATION DID NOT APPLY: '+label);return;}
- const f=new Function('KICK','clamp','stCapFrac','S','boostSwing','kickStyleCfg','return '+m)(KICK,clamp,stCapFrac,S,boostSwing,kickStyleCfg);
+ const f=new Function('KICK','clamp','stCapFrac','S','boostSwing','kickStyleCfg','boostLive','return '+m)(KICK,clamp,stCapFrac,S,boostSwing,kickStyleCfg,boostLive);
  ok(keepChecks(f,label)>0,'G mutation caught: '+label);
 }
 mutateK('keep ignored: a re-hit is rescaled as before',CS,'const v0=C.keep&&b.v0;','const v0=null;');

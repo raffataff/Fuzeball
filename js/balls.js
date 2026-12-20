@@ -44,7 +44,7 @@ function makeBall(key){
   S.balls.push(b);return b;
 }
 // call after any hard set of m.position outside physics (serve, redrop, split, NaN redrop): snaps the interp buffers so it doesn't streak
-function syncBall(b){b.overBar=0;b.noGoal=0;b.cur.copy(b.m.position);b.prev.copy(b.m.position);if(b.light)b.light.position.copy(b.m.position);primeBallHist(b);momReset(b);msReset(b);}
+function syncBall(b){b.overBar=0;b.noGoal=0;b.cur.copy(b.m.position);b.prev.copy(b.m.position);if(b.light)b.light.position.copy(b.m.position);primeBallHist(b);momReset(b);msReset(b);b.fuR=b.fuc=b.fus=null;}
 // per-frame cannonball warning: inside the warn window the outline shell and a bleed light pulse red, snapping on each countdown beep; wall-clock S.time, own shell/light only
 function cannonballWarn(b){
   if(!b.warnShell)return;                      // non-cannon balls carry no shell at all

@@ -64,6 +64,7 @@ function momSave(sp){
  momPinch(n?SV.linePinch:SV.pinch);
  Au.react('ooh');
  if(S.stats)S.stats.saves[sp.team]++;
+ if(S.fuze)fuzeSave(sp.team);
 }
 // ---- woodwork ----
 // fires off the post/crossbar contacts goalFrameCollide already resolves; not gated on being on target; the impact threshold separates a ring from a nudge
@@ -77,6 +78,7 @@ function momWood(b,imp,bar){
  Au.react('ooh');
  const t=b.tc?b.tc.team:S.lastTouch;
  if(S.stats&&t>=0)S.stats.woodwork[t]++;
+ if(S.fuze)fuzeWood(b);
 }
 // the time-pinch: a 0.2-0.3s dip on a near-miss (main.js ramps S.timeScale back at .9/s); min() so a shallow pinch can't undo a deeper one
 function momPinch(v){S.timeScale=Math.min(S.timeScale,v);}
@@ -87,6 +89,7 @@ function momKind(team,b,sp,p){
  const G=MOM.goal,tc=b.tc,sh=b.shot;
  // own goal = the last contact was a swing by the conceding side; a passive deflection is the attacker's goal ('deflected')
  if(tc&&tc.swing&&tc.team===1-team)return'ownGoal';
+ if(S.fuze&&fuzeGoalKind(team,b))return'fuze';
  if(b.wood&&S.time-b.wood<MOM.wood.recall)return'woodwork';
  if(sh&&sh.snake&&sh.team===team&&!(tc&&tc.t>sh.t))return'snake';   // untouched since the snake struck it
  // curl is the path's total bend (b.curl, banked by the Magnus term in stepBall), not b.spin: a late graze leaves big spin on a straight ball

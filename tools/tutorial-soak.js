@@ -36,7 +36,6 @@
  function nearMan(r,z){let bi=0,bd=1e9;for(let i=0;i<r.baseZ.length;i++){const d=Math.abs(z-mz(r,i));if(d<bd){bd=d;bi=i;}}return bi;}
  const BOTS={
   fwdPin(I,B){I.fin(true);if(B.f>=2)I.kick(true);},
-  recv(I,B){I.fin(true);if(B.f===3)I.kick(true);if(B.f>=3+5)I.kick(false);},   // a tap: 5 frames
   pinPass(I,B,r,b){
    I.fin(true);
    const h=tutHome(tutLesson());
@@ -127,12 +126,12 @@
    frame();
    const txt1=$('tutTxt').innerHTML,h1=JSON.stringify(HUD.hint);
    return {before:txt0,after:txt1,
-    textFollows:/>Z</.test(txt1)&&/>X</.test(txt1)&&/>MMB</.test(txt1)&&!/R-CTRL/.test(txt1)&&/R-CTRL/.test(txt0),
+    textFollows:/>Z</.test(txt1)&&/>X</.test(txt1)&&/>MMB</.test(txt1)&&!/>Q</.test(txt1)&&/>Q</.test(txt0),
     hintFollows:h1!==h0&&/"Z"|Z\]|\[Z/.test(h1)};
   }finally{bindSet('finesse',was.finesse);bindSet('kick',was.kick);}
  }
  function tsAll(){
-  return {kbm:tsRun({kind:'kbm'}),pad:tsRun({kind:'pad'}),autoOff:tsRun({kind:'kbm',only:['recv','pinPass'],autoOff:true}),
+  return {kbm:tsRun({kind:'kbm'}),pad:tsRun({kind:'pad'}),autoOff:tsRun({kind:'kbm',only:['pinPass'],autoOff:true}),
    idle:tsRun({idle:true,T:12}).filter(x=>x.done).map(x=>x.id),basicIdle:tsRun({course:'basic',idle:true,T:8}).filter(x=>x.done).map(x=>x.id),binds:tsBinds()};
  }
  window.tsRun=tsRun;window.tsBinds=tsBinds;window.tsAll=tsAll;

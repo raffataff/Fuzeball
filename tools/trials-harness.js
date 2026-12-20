@@ -307,7 +307,7 @@ function suite(A){
  cfg.trials=null;
  // the hook sites: both contact passes of collideRod and the pin catch (physics.js)
  const phy=rd('js/physics.js'),pinFn=phy.slice(phy.indexOf('function pinUpdate('),phy.indexOf('function footBoxD('));
- R.eq((phy.match(/S\.lastTouch=r\.team;[^\n]*\n\s*if\(S\.trial\)trialTouch\(r\);/g)||[]).length,2,'D13 both contact passes of collideRod hand the touch to the clock');
+ R.eq((phy.match(/S\.lastTouch=r\.team;[^\n]*\n\s*if\(S\.trial\)trialTouch\(r\);/g)||[]).length,3,'D13 both contact passes of collideRod and the wall pinch hand the touch to the clock');
  R.ok(/b\.pinR=r;[^]*if\(S\.trial\)trialTouch\(r\);[^]*break;/.test(pinFn),'D14 ...and so does the pin catch');
  // put SNAP SHOT back, running, for the goals series below
  arm(A,'snap');S.time=0;A.trialTouch(ME);A.trialTick();S.time=3.5;A.trialTick();

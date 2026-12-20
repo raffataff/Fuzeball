@@ -36,7 +36,7 @@ def arg(n, d): return type(d)(argv[argv.index(n) + 1]) if n in argv else d
 TEX  = arg('--tex', 2048)
 SEED = arg('--seed', 12)
 ROOT  = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-BUILD = os.path.join(ROOT, 'tools', 'build', 'arcade')
+BUILD = arg('--build', os.path.join(ROOT, 'tools', 'build', 'arcade'))
 os.makedirs(BUILD, exist_ok=True)
 OLD = os.path.join(BUILD, 'arcade_old_png.glb')
 GLB = os.path.join(BUILD, 'fuzeball_room_arcade.raw.glb')
@@ -223,6 +223,12 @@ def floor_texture(W, H):
     Hh = np.where(rubber, 0.105 * coin + 0.055 * crown - 0.025 * seam + (peb - 0.5) * 0.035, Hh)
     rough = np.where(rubber, 0.74 - 0.14 * coin + 0.24 * (mottled - 0.5), rough)
 
+    # Polished tread crowns along the two busiest paths. The recesses stay matte.
+    path = np.maximum(np.exp(-((X + 138) / 24)**2), np.exp(-((Z + 125) / 20)**2))
+    buff = path * rubber * coin * (0.65 + 0.35 * mottled)
+    rough -= 0.17 * buff
+    alb *= (1 + 0.09 * buff)[..., None]
+
     # Inlaid colour follows the court, leaving the aisle under the cabinets in the same rubber.
     cx0, cx1, cz0, cz1 = COURT
     cx0 += 46
@@ -365,6 +371,11 @@ def wall_texture(W, H):
     rough = np.select([kick, low, up], [0.72, 0.36, 0.74], 0.3) + 0.08 * (tfbm(H, W, 20, 12, SEED + 27, 3) - 0.5)
     rough = rough + 0.22 * sstep(0.5, 0.85, grime) + 0.2 * rust + 0.2 * scr - 0.16 * hands + 0.12 * runs + 0.1 * smoke + 0.3 * prim + 0.2 * seam - 0.18 * rub
     rough = np.where(rail, 0.22 + 0.3 * tarn, rough); rough = np.where(chip > 0.5, 0.4, rough)
+    # Rolled lip and recessed gasket along the lower enamel panels.
+    lip = np.exp(-((dmin - 0.95) / 0.36)**2) * low
+    Hh += 0.12 * lip
+    rough -= 0.14 * lip
+    alb *= (1 + 0.15 * lip - 0.12 * seam * low)[..., None]
     metal = np.where(rail, 1.0 - 0.2 * tarn, chip * np.where(prime[..., 1] > 0.4, 1.0, 0.2))
     orm = np.stack([np.ones((H, W)), np.clip(rough, 0.06, 1), np.clip(metal, 0, 1)], -1)
     return np.clip(alb, 0, 1), height_to_normal(Hh, pxu, pxv, 1.7, wrap_x=True), orm
@@ -611,7 +622,7 @@ wall_piece('z0', -BX, BX, FL, SILL); wall_piece('z0', -BX, BX, HEAD, CEIL)
 wall_piece('x1', Z0, -RZ, FL, CEIL); wall_piece('x1', RZ, Z1, FL, CEIL)
 wall_piece('x1', -RZ, RZ, FL, SILL); wall_piece('x1', -RZ, RZ, HEAD, CEIL)
 wall_piece('x0', Z0, Z1, FL, CEIL); wall_piece('z1', X0, X1, FL, CEIL)
-grid('ceil', (X0, CEIL, Z0), (W_ROOM, 0, 0), (0, 0, D_ROOM), 43, 34, (0, -1, 0))
+grid('ceil', (X0, CEIL, Z0), (W_ROOM, 0, 0), (0, 0, D_ROOM), 32, 26, (0, -1, 0))
 
 # ---- the bays: frame slabs inside the opening, a sill shelf, mullions, glass --------------------
 def bay(axis, half):
@@ -689,16 +700,8 @@ for z in (-155, -112, -52, 4, 150): box('rubber', (X0 + 2, FL + 14, z), (3, 8, 5
 
 # change machine and a bin between the cabinets
 CZ = 66.0
-box('gun', (-248, FL + 34, CZ), (22, 68, 32)); box('steel', (-236.5, FL + 40, CZ), (1.0, 40, 26))
-box('screen', (-236.0, FL + 52, CZ), (1.0, 7, 13)); box('brass', (-236.0, FL + 40, CZ - 8), (1.2, 8, 1.4)); box('rubber', (-236.0, FL + 22, CZ), (1.6, 5, 11))
-box('red', (-236.0, FL + 61, CZ), (0.8, 3, 24))
 SCREEN_LIGHTS.append(((-232.0, FL + 35.0, CZ), 0x6fe0c0, 120))
-cyl('steel', (-246, FL + 10, 104), 6.5, 20, 14); cyl('rubber', (-246, FL + 20.5, 104), 7.0, 2.0, 14)
 
-# a corner of crates (front right), a pallet under them
-box('wood', (222, FL + 2, 176), (36, 4, 36)); box('crate', (222, FL + 14, 176), (30, 20, 30), yaw=8)
-box('crate', (196, FL + 10, 186), (22, 16, 22), yaw=-14); box('crate', (221, FL + 33, 177), (20, 18, 20), yaw=26)
-box('cream', (196, FL + 20.5, 186), (23, 1.2, 23), yaw=-14)
 
 # the front wall: a cork notice board in a wooden frame, an extinguisher, a hazard strip
 box('cork', (60, 12, Z1 - 1.2), (114, 58, 2.4))
@@ -707,13 +710,8 @@ for (fx, fy, fw, fh) in ((60, 42, 120, 2.5), (60, -18, 120, 2.5), (1.25, 12, 2.5
 # Pins hold the flyers and snapshots to the board.
 for px_, py_, c_ in ((17, 35, 'red'), (37, 34, 'yellow'), (57, 35, 'blue'), (78, 34, 'red'), (100, 34, 'yellow'), (28, 10, 'blue'), (53, 12, 'red'), (76, 9, 'yellow'), (99, 10, 'blue')):
     box(c_, (px_, py_, Z1 - 3.8), (1.2, 1.2, 1.0))
-box('red', (-60, FL + 18, Z1 - 4.5), (8.5, 28, 8.5)); box('gun', (-60, FL + 34, Z1 - 4.5), (3, 6, 3)); box('rubber', (-60, FL + 30, Z1 - 2.0), (2, 6, 2))
 box('yellow', (0, FL + 2, Z1 - 0.4), (W_ROOM - 40, 4, 0.8))
 
-# things left on the sills
-box('cream', (-60, SILL + 3 + 2.4, Z0 + 3.5), (4.2, 4.8, 4.2)); cyl('cream', (-24, SILL + 3 + 2.4, Z0 + 3.0), 2.4, 4.8, 10)
-cyl('red', (104, SILL + 3 + 3.2, Z0 + 4.0), 4.0, 6.4, 12); cyl('plant', (104, SILL + 3 + 9.6, Z0 + 4.0), 5.5, 7.0, 10, r2=1.5)
-cyl('cream', (X1 - 3.5, SILL + 3 + 2.4, 48), 2.4, 4.8, 10)
 
 # ---- fluorescent halos ----
 for sx, sz in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
@@ -816,7 +814,7 @@ for nm in ('arcade_avenger', 'arcade_vending_1', 'arcade_guardians', 'arcade_OFF
         m = cab.data.materials[idx[nm]]; b = m.node_tree.nodes.get('Principled BSDF')
         if b:
             link_nrm(m.node_tree, b, SURF['paint']['n'])
-            b.inputs['Roughness'].default_value = 0.48
+            b.inputs['Roughness'].default_value = 0.38
             b.inputs['Metallic'].default_value = 0.12
 # a lamp in front of every lit screen, at the area-weighted centre of its faces
 bpy.context.view_layer.update()
@@ -839,6 +837,22 @@ for nm, h, st in (('arcade_avenger.screen', 0x82a6ff, 620), ('arcade_RP.001', 0x
 # ASSEMBLE + EXPORT
 # =============================================================================================
 PROC_SKIP = {n for n, v in FLAT.items() if v[3] is not None}                 # lamps and screens stay clean
+# Detail modules share the builder's material batches and coordinate system.
+for detail in ('architecture', 'cabinets', 'furniture'):
+    source = os.path.join(ROOT, 'tools', 'arcade_' + detail + '.py')
+    before = sum(len(f)-2 for batch in ACC.values() for f in batch.F)
+    with open(source, encoding='utf-8-sig') as script:
+        exec(compile(script.read(), source, 'exec'), globals())
+    print('arcade:', detail, sum(len(f)-2 for batch in ACC.values() for f in batch.F)-before, 'detail triangles')
+
+def smooth_curves(me, degrees):
+    # Split hard edges while interpolating shallow angles over the curved panels.
+    me.set_sharp_from_angle(angle=math.radians(degrees))
+    me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    me.update()
+
+smooth_curves(cab.data, 38)
+
 def prop_attrs(A, tile):
     """Per-corner UVs (the surface set projected along each face's dominant axis in the piece's own frame, tile cm a repeat, offset per piece)
     and a little surface grime."""
@@ -909,8 +923,9 @@ def import_baked_props():
                         image.pack()
             # A small repeated prop can share the room's triangle budget.
             modifier = obj.modifiers.new('Room mesh budget', 'DECIMATE')
-            modifier.ratio = 0.60
+            modifier.ratio = 0.285
             template = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            smooth_curves(template, 48)
             for place in layout['places']:
                 s = place['s']
                 transform = (Matrix.Translation(g2b(*place['p']) + Vector((0, 0, ground * s)))
@@ -977,11 +992,21 @@ def bake_floor(occluders):
     reach = 24.0
     rays = [Vector((x, y, math.sqrt(1 - x*x - y*y))) for x, y in disk_samples(20)]
     contact = np.ones((h, w), np.float32)
+    footing = np.zeros((h, w), np.float32)
+    contact_reach = 7.0
     for j, row in enumerate(origins):
         for i, origin in enumerate(row):
-            occlusion = sum(1 - d / reach for ray in rays if (d := bvh.ray_cast(origin, ray, reach)[3]) is not None)
-            contact[j, i] -= 0.66 * occlusion / len(rays)
-    contact = np.clip(blur_floor(contact, 1.05), 0, 1)
+            distances = [d for ray in rays if (d := bvh.ray_cast(origin, ray, reach)[3]) is not None]
+            contact[j, i] -= 0.66 * sum(1 - d / reach for d in distances) / len(rays)
+            # Near-field penumbra from the actual low geometry. A narrow footprint
+            # beneath supports keeps the stools planted without painting disks
+            # beneath their seats or darkening empty openings between pallet slats.
+            near = sum((1 - d / contact_reach) ** 2 for d in distances if d < contact_reach) / len(rays)
+            footing[j, i] = near
+    # Two bands retain a soft outer edge but enough definition at the contact
+    # itself after floor atlas compression and mip filtering.
+    soft_contact = 0.38 * blur_floor(footing, 1.05) + 0.20 * blur_floor(footing, 3.15)
+    contact = np.clip(blur_floor(contact, 1.05) * (1 - soft_contact), 0, 1)
 
     key = g2b(-24, 92, 58)
     key_weight = 1 - sstep(125, 235, np.hypot(xx - key.x, zz + key.y))
@@ -1037,7 +1062,15 @@ def bake_floor(occluders):
     rows = np.minimum(((np.arange(h) + 0.5) * FH / h).astype(int), FH - 1)
     cols = np.minimum(((np.arange(w) + 0.5) * FW / w).astype(int), FW - 1)
     reflectance = 0.035 + 0.85 * albedo[np.ix_(rows, cols)]
+    # Low-frequency proxy for one diffuse bounce from nearby illuminated
+    # room surfaces. Spread a small, material-tinted fraction into local
+    # penumbrae; do not add flat ambient illumination to unlit floor or fill
+    # the tight object contacts. This uses the existing emissive texture.
     spill = irradiance * reflectance * contact[..., None]
+    lifted = np.stack([blur_floor(irradiance[..., c], 7.0) for c in range(3)], axis=-1)
+    bounce = np.clip(lifted - 0.55 * irradiance, 0, 0.32)
+    bounce_gate = (1 - sstep(0.05, 0.38, soft_contact)) * (0.65 + 0.35 * contact)
+    spill += 0.18 * bounce * reflectance * bounce_gate[..., None]
     im = new_img('arcade_floor_spill', w, h)
     np_img(im, R.lin2srgb(np.clip(spill, 0, 1)))
     IMGS.append(im)
@@ -1134,6 +1167,9 @@ make_mesh('room_arcade_wall_art', art_vertices, art_faces, [False] * len(art_fac
 # All opaque geometry participates in the same bake, including prints and
 # emissive fixtures whose housings still need shaded base color.
 import_baked_props()
+cargo_path = os.path.join(ROOT, 'tools', 'arcade_void_cargo.py')
+with open(cargo_path, encoding='utf-8-sig') as source:
+    exec(compile(source.read(), cargo_path, 'exec'), globals())
 bpy.context.view_layer.update()
 opaque = [o for o in OBJS if o.name not in {'room_arcade_glass', 'room_arcade_glow'}] + list(KEEP.values())
 floor = next(o for o in opaque if o.name == 'room_arcade_floor')

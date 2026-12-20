@@ -116,6 +116,7 @@ function startMatchNow(mode,rodLockRole){
  S.serveAt=null;S.kickTeam=-1;   // a restart spot or kicking team left over from the last match must not aim the opening drop
  S.eff=[{boost:0,frozen:0,big:0},{boost:0,frozen:0,big:0}];
  S.lastTouch=-1;S.lastSwitch=0;S.shake=0;
+ S.fuze=typeof fuzeStart==='function'?fuzeStart(mode):null;   // js/fuze.js
  if(typeof feelReset==='function')feelReset();   // a held goal, freeze, shake or blast spin from the last match dies here (js/feel.js)
  readReset();   // the read and what each team learned of the other (js/ai.js)
  if(S.asl)aslStart();                            // the assist ledger opens this match's record (js/assists.js)
@@ -179,6 +180,7 @@ function goalLand(team,b){
  // classify the goal before removeBall (b.v is the velocity at the line); M carries the sub chip and banner accent (js/moments.js)
  const M=momGoal(team,b);
  msGoal(team,b);msRallyEnd();   // matchstats.js: scorer credit and rally clock; both read records hanging off the ball, which removeBall frees
+ if(S.fuze)fuzeGoal(team,b);   // js/fuze.js
  S.score[team]+=val;S.kickTeam=1-team;   // the team that conceded kicks off
  if(S.lg&&S.lg.ob)obGoal(team,b);   // matchday objectives (js/lgobj.js)
  goalFx(team,b,msScorer(b,team));   // the ring flash wants the scoring rod; msScorer decides (matchstats.js)
@@ -227,7 +229,7 @@ function outOfBounds(b){
 function endMatch(w){
  S.phase='win';S.pendingWin=null;   // cleared here too: a clock-out/forfeit can land while a goal replay is queued
  if(S.asl)aslEnd();
- Au.goal('win');Au.whistle(3);
+ Au.goal(S.seats.length&&!S.seats.some(s=>s.team===w)?'lose':'win');Au.whistle(3);   // lose = every human on the beaten side
  if(vfxLive())flash(w===0?cfg.redColor:cfg.blueColor,0.5,0.9);else{flash();S.shake=1;}
  clearBalls();clearPU();replayAbort();clearFxRail();
   const wasLg=!!S.lg;
